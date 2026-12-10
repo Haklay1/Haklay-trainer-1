@@ -1,0 +1,27 @@
+{
+  "name": "Hold'em Lab",
+  "short_name": "Hold'em Lab",
+  "description": "Tournament-first Texas Hold'em trainer: ranges, push/fold, equity and drills.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#14213a",
+  "theme_color": "#14213a",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ],
+  "scope": "./"
+}
