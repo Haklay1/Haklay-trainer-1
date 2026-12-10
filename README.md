@@ -2,7 +2,7 @@
 
 Tournament-first Texas Hold'em trainer, built as an installable web app (PWA).
 
-**Open it:** https://haklay1.github.io/hold-em-trainer/
+**Open it:** https://haklay1.github.io/Haklay-trainer-1/
 
 On iPhone, open the link in Safari, tap Share, then "Add to Home Screen". On Android, open it in Chrome and tap "Install app" in the menu. It runs full-screen and works offline after the first visit.
 
