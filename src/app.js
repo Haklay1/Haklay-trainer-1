@@ -9,6 +9,7 @@ import { DRILLS, SECTIONS } from './trainer/drills.js';
 import * as progress from './trainer/progress.js';
 import { withSeed, newSeed } from './trainer/seed.js';
 import { summarize } from './trainer/stats.js';
+import { createAnalyzer } from './ui/analyzer.js';
 
 const main = document.getElementById('main');
 const store = {
@@ -20,6 +21,7 @@ const state = {
   settings: store.get('hl-settings', { table: 9, stacks: [15, 25, 40, 60] }),
   charts: store.get('hl-charts', { kind: 'open', depth: 40, position: 'UTG', opener: 'BTN', pfDepth: 10, pfMode: 'push', pfPos: 'BTN', pfCaller: 'BB', pfAnte: 'bb-ante' }),
   confirmReset: false,
+  anTab: 'hand',
 };
 let ready = false;
 loadData().then(() => { ready = true; render(); });
@@ -367,6 +369,18 @@ function viewEquity() {
   return view;
 }
 
+// ---------- ANALYZE (played hand + equity calculator) ----------
+let analyzer = null;
+function viewAnalyze() {
+  analyzer = analyzer || createAnalyzer({ h, card, cardRow, grid, legend, render, store, getSettings: () => state.settings });
+  const seg = h('div', { class: 'seg', role: 'tablist' },
+    [['hand', 'Played hand'], ['equity', 'Equity calculator']].map(([k, l]) => h('button', { role: 'tab', 'aria-selected': String(state.anTab === k), onclick: () => { state.anTab = k; render(); } }, l)));
+  if (state.anTab === 'equity') { const v = viewEquity(); v.prepend(seg); return v; }
+  return h('section', { class: 'view' }, seg,
+    h('div', { class: 'hero' }, h('h2', {}, 'Analyze a hand'), h('p', { class: 'lede' }, 'Enter a hand you played. Each of your decisions is checked against the charts before the flop, and against pot odds and an estimated opponent range after it.')),
+    analyzer());
+}
+
 // ---------- PROGRESS ----------
 const pctTxt = (r) => `${Math.round((100 * r.c) / r.n)}%`;
 function barRows(rows, labelOf, onPick) {
@@ -458,7 +472,7 @@ function viewSources() {
 }
 
 // ---------- shell ----------
-const VIEWS = { train: () => (state.drill ? viewDrill() : viewTrain()), progress: viewProgress, charts: viewCharts, equity: viewEquity, sources: viewSources };
+const VIEWS = { train: () => (state.drill ? viewDrill() : viewTrain()), progress: viewProgress, charts: viewCharts, equity: viewAnalyze, sources: viewSources };
 function render() {
   if (!ready) { main.replaceChildren(h('p', { class: 'lede', style: 'padding-top:24px' }, 'Loading strategy data…')); return; }
   main.replaceChildren(VIEWS[state.tab]());
@@ -470,7 +484,7 @@ document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('
   state.tab = b.dataset.view; render(); window.scrollTo(0, 0);
 }));
 document.addEventListener('keydown', (e) => {
-  if (!(state.tab === 'train' && state.drill) || e.target.matches('input, select')) return;
+  if (!(state.tab === 'train' && state.drill) || e.target.matches('input, select, textarea')) return;
   if (state.answered && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); nextQuestion(); }
   const n = Number(e.key);
   if (!state.q) return;
