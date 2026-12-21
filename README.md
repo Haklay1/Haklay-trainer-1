@@ -32,6 +32,10 @@ On iPhone, open the link in Safari, tap Share, then "Add to Home Screen". On And
 - Spaced repetition: missed hands return after 3, 12, then 40 answers; three right in a row retires them.
 - Progress tab: stats by day, drill, seat and stack depth (`src/trainer/stats.js`), mistakes from the last 7 days with replay, and backup/restore as copyable text.
 
+## Session Tracker
+A separate app for logging live sessions and results lives in `tracker/` (see `tracker/README.md`):
+https://haklay1.github.io/Haklay-trainer-1/tracker/
+
 ## Run
     npm test                      # engine + data tests
     python3 -m http.server        # then open http://localhost:8000
