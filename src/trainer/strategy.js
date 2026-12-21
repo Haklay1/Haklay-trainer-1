@@ -27,6 +27,7 @@ export async function loadData() {
   return { nash, defense, multiway };
 }
 export const getNash = () => nash;
+export const getMultiway = () => multiway;
 
 const decodeNash = (str) => Object.fromEntries(HAND_CLASSES.map((n, i) => [n, str[i] === 'a' ? 1 : Number(str[i]) / 10]));
 

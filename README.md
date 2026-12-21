@@ -31,6 +31,7 @@ On iPhone, open the link in Safari, tap Share, then "Add to Home Screen". On And
 - Every hand is stored with a seed so it can be rebuilt exactly (`src/trainer/seed.js`).
 - Spaced repetition: missed hands return after 3, 12, then 40 answers; three right in a row retires them.
 - Progress tab: stats by day, drill, seat and stack depth (`src/trainer/stats.js`), mistakes from the last 7 days with replay, and backup/restore as copyable text.
+- Hand analyzer (Analyze tab): enter a hand you played (seat, stack, cards, preflop action, then each street with a tap card picker and bet buttons). Preflop decisions are checked against the app's charts; postflop decisions against pot odds and equity versus an estimated opponent range that narrows with their actions (`src/trainer/analyze.js`, `src/ui/analyzer.js`). If you saw their cards, it also shows your real equity on each street. The last 30 analyzed hands are kept on the device.
 
 ## Run
     npm test                      # engine + data tests
