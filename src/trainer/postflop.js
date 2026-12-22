@@ -24,6 +24,7 @@ import { weightsFromSet, equityVsWeighted, narrow, drawsOf } from './analyze.js'
 import { postflopTable } from '../ui/table.js';
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const an = (w) => `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w}`;
 const pct = (x) => `${Math.round(x * 100)}%`;
 const bb = (x) => `${Math.round(x * 10) / 10}bb`;
 const seed = () => Math.floor(Math.random() * 1e9); // follows the drill's seeded Math.random
@@ -200,7 +201,7 @@ export function cbetDrill(settings) {
         explain: [
           `Board: ${plan.why}`,
           `Your range has ${pct(plan.eq)} equity against the big blind’s. Near-nut hands: you ${pct(plan.so)}, BB ${pct(plan.sc)}.`,
-          `You have ${handName(hero, board).toLowerCase()}${b.dr.label ? ` with a ${b.dr.label}` : ''}: ${BUCKET_WORD[b.b]}.`,
+          `You have ${handName(hero, board).toLowerCase()}${b.dr.label ? ` with ${an(b.dr.label)}` : ''}: ${BUCKET_WORD[b.b]}.`,
           handAdvice(plan.plan, b.b),
           SOURCE_NOTE,
         ],
@@ -296,7 +297,7 @@ export function facingCbetDrill(settings) {
         headline: correct.length > 1 ? `${cap(correct[0])} (or ${correct[1]})` : cap(correct[0]),
         explain: [
           `Price: you call ${bb(bet)} to win ${bb(s.pot + bet)}, so you need ${pct(need)} equity.`,
-          `You have ${handName(hero, board).toLowerCase()}${b.dr.label ? ` with a ${b.dr.label}` : ''}, about ${pct(eq)} against the hands that bet. Out of position you realize less of it${real < 1 ? `, roughly ${pct(eff)}` : ''}.`,
+          `You have ${handName(hero, board).toLowerCase()}${b.dr.label ? ` with ${an(b.dr.label)}` : ''}, about ${pct(eq)} against the hands that bet. Out of position you realize less of it${real < 1 ? `, roughly ${pct(eff)}` : ''}.`,
           b.b === 'nutted' ? 'Raise for value, or call to keep their bluffs in. Both work.'
             : b.dr.outs >= 12 ? 'A big draw is a great raise: you can win now, and you have lots of equity when called.'
               : correct.includes('call') ? 'Calling makes money against this bet.' : 'Your hand doesn’t have enough equity to continue.',
@@ -375,7 +376,7 @@ export function turnBarrelDrill(settings) {
         headline: correct.length > 1 ? 'Either works' : cap(correct[0]),
         explain: [
           `The turn ${cardToString(turn)} ${TURN_WORD[type]}.`,
-          `You have ${handName(t.hero, board).toLowerCase()}${b.dr.label ? ` with a ${b.dr.label}` : ''}: about ${pct(eq)} against the hands that called the flop.`,
+          `You have ${handName(t.hero, board).toLowerCase()}${b.dr.label ? ` with ${an(b.dr.label)}` : ''}: about ${pct(eq)} against the hands that called the flop.`,
           eq >= 0.62 ? (correct.length > 1 ? 'You’re ahead, but this card helps their draws. Betting for value or checking to control the pot both work.' : 'You’re well ahead of the calling range, so keep betting for value.')
             : b.dr.outs >= 8 ? `Your draw has about ${b.dr.outs} outs. Betting again as a semi-bluff wins when they fold and can still hit on the river.`
               : eq >= 0.4 ? 'A medium hand: worse hands fold to a bet and better ones call. Check and try to get to showdown cheaply.'

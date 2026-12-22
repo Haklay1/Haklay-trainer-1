@@ -74,6 +74,7 @@ function bbCallRange(table, stack, opener) {
 }
 
 const VERDICT_WORD = { good: 'Good play', ok: 'Close', mistake: 'Likely mistake', info: 'Note' };
+const an = (w) => `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w}`;
 const pct = (x) => `${Math.round(x * 100)}%`;
 const bb = (x) => `${Math.round(x * 10) / 10}bb`;
 const ACT_WORD = { raise: 'raise', jam: 'go all-in', fold: 'fold', call: 'call', '3bet': '3-bet', squeeze: 'squeeze' };
@@ -527,7 +528,7 @@ function judgePostflop({ first, si, act, to, toCall, pot, current, already, boar
     const eqTxt = `Against the estimated range you had about ${pct(eq)}.`;
     if (act === 'call' || (act === 'allin' && to <= current)) {
       if (eq >= need) { verdict = 'good'; why = `${potOdds} ${eqTxt} The call makes money.`; }
-      else if (!river && dr.outs >= 8 && eq >= need - 0.08) { verdict = 'ok'; why = `${potOdds} ${eqTxt} That's a little short, but with a ${dr.label} you can win extra chips when you hit (implied odds).`; }
+      else if (!river && dr.outs >= 8 && eq >= need - 0.08) { verdict = 'ok'; why = `${potOdds} ${eqTxt} That's a little short, but with ${an(dr.label)} you can win extra chips when you hit (implied odds).`; }
       else if (eq >= need - 0.04) { verdict = 'ok'; why = `${potOdds} ${eqTxt} That's close to break-even.`; }
       else { verdict = 'mistake'; why = `${potOdds} ${eqTxt} Calling loses chips over time unless this player bluffs much more often than usual.`; }
     } else if (act === 'fold') {
@@ -538,7 +539,7 @@ function judgePostflop({ first, si, act, to, toCall, pot, current, already, boar
       // raise
       const raiseTo = act === 'allin' ? already + heroStack : to;
       if (eq >= strongEq) { verdict = 'good'; why = `${eqTxt} You're well ahead of the hands that bet, so raising for value is right.`; }
-      else if (!river && dr.outs >= 8) { verdict = 'ok'; why = `${eqTxt} Raising with a ${dr.label} is a semi-bluff: they may fold, and you can still hit. Calling is also fine.`; }
+      else if (!river && dr.outs >= 8) { verdict = 'ok'; why = `${eqTxt} Raising with ${an(dr.label)} is a semi-bluff: they may fold, and you can still hit. Calling is also fine.`; }
       else if (eq >= need) { verdict = 'ok'; why = `${eqTxt} Your hand is good enough to call. Raising mostly makes better hands stay in and worse hands fold.`; }
       else { verdict = 'mistake'; why = `${eqTxt} Raising to ${bb(raiseTo)} is a bluff here. It only works if they fold a lot, and ranges that bet${river ? ' the river' : ''} rarely fold to a raise.`; }
     }
@@ -548,7 +549,7 @@ function judgePostflop({ first, si, act, to, toCall, pot, current, already, boar
   // No bet to face.
   if (act === 'check') {
     if (eq >= strongEq + 0.1) { verdict = 'ok'; why = `You had about ${pct(eq)} equity with ${made.toLowerCase()}. That's strong, so betting usually earns more. Checking to trap can work against players who bet a lot.`; }
-    else if (!river && dr.outs >= 8) { verdict = 'good'; why = `You had a ${dr.label} (${pct(eq)} equity). Checking is fine, and betting or check-raising as a semi-bluff also works: you can win now or hit later.`; }
+    else if (!river && dr.outs >= 8) { verdict = 'good'; why = `You had ${an(dr.label)} (${pct(eq)} equity). Checking is fine, and betting or check-raising as a semi-bluff also works: you can win now or hit later.`; }
     else { verdict = 'good'; why = `You had about ${pct(eq)} equity with ${made.toLowerCase()}. ${eq >= valueEq ? 'Checking keeps the pot controlled with a medium hand.' : 'Not strong enough to bet for value, so checking is fine.'}`; }
     return { ...base, verdict, verdictWord: VERDICT_WORD[verdict], played: 'check', why, spot: first ? `${street}: you act first` : `${street}: checked to you` };
   }
@@ -562,7 +563,7 @@ function judgePostflop({ first, si, act, to, toCall, pot, current, already, boar
     why = `${sizeTxt} You had about ${pct(eq)} equity with ${made.toLowerCase()}, so this is a value bet.`;
     if (river && eq >= strongEq + 0.1 && sz < 0.5) { verdict = 'ok'; why += ' With a hand this strong on the river, a bigger bet usually earns more.'; }
   } else if (!river && dr.outs >= 8) {
-    verdict = 'good'; why = `${sizeTxt} You had a ${dr.label} (${pct(eq)} equity), so this is a semi-bluff. You win when they fold and can still hit when called.`;
+    verdict = 'good'; why = `${sizeTxt} You had ${an(dr.label)} (${pct(eq)} equity), so this is a semi-bluff. You win when they fold and can still hit when called.`;
   } else if (eq >= fair * 0.9 && !river) {
     verdict = 'ok'; why = `${sizeTxt} With ${made.toLowerCase()} and ${pct(eq)} equity, betting protects your hand but gets called mostly by better hands. Checking is also fine.`;
   } else {
