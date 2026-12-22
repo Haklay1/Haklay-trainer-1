@@ -10,6 +10,7 @@ import { TABLE_POSITIONS, openStrategy, defenseStrategy, pushFold, callShove, sq
 import { preflopTable, postflopTable } from '../ui/table.js';
 import { liveCombos } from '../engine/ranges-postflop.js';
 import { builderSpot, scoreBuild } from './builder.js';
+import { cbetDrill, cbetSizeDrill, facingCbetDrill, turnBarrelDrill, riverDrill } from './postflop.js';
 
 const pick = (arr, rng = Math.random) => arr[Math.floor(rng() * arr.length)];
 const pct = (x, d = 0) => `${(x * 100).toFixed(d)}%`;
@@ -527,6 +528,11 @@ export const DRILLS = {
   texture: { title: 'Board texture', section: 'board', make: textureDrill, blurb: 'Suits, pairs and connectedness' },
   rangeadv: { title: 'Range advantage', section: 'board', make: rangeAdvDrill, blurb: 'Opener vs big blind on the flop' },
   handread: { title: 'Read their range', section: 'board', make: handReadDrill, blurb: 'How often they hit the flop' },
+  cbet: { title: 'C-bet or check', section: 'postflop', make: cbetDrill, blurb: 'You opened, BB checks the flop' },
+  cbetsize: { title: 'C-bet size', section: 'postflop', make: cbetSizeDrill, blurb: 'Small or big, by board' },
+  facecbet: { title: 'Facing a c-bet', section: 'postflop', make: facingCbetDrill, blurb: 'Big blind: fold, call or raise' },
+  barrel: { title: 'Turn barrel', section: 'postflop', make: turnBarrelDrill, blurb: 'Bet again or slow down' },
+  river: { title: 'River decision', section: 'postflop', make: riverDrill, blurb: 'Value bet, bluff or check' },
   squeeze: { title: 'Open and a caller', section: 'multi', make: squeezeDrill, blurb: 'Big blind: fold, call or squeeze' },
   mwallin: { title: 'Multiway all-ins', section: 'multi', make: multiwayAllinDrill, blurb: '3-4 players, cards face up' },
   mwflop: { title: 'Three-way flops', section: 'multi', make: multiwayFlopDrill, blurb: 'Your equity vs two ranges' },
@@ -534,6 +540,7 @@ export const DRILLS = {
 export const SECTIONS = [
   { id: 'preflop', title: 'Preflop ranges' },
   { id: 'short', title: 'Short stack' },
+  { id: 'postflop', title: 'Postflop play' },
   { id: 'multi', title: 'Multiway pots' },
   { id: 'math', title: 'Poker math' },
   { id: 'board', title: 'Board reading' },

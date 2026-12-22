@@ -66,6 +66,27 @@ export const SOURCES = {
     date: '2026-07-20',
     notes: 'BTN 20bb with BB ante opens 42.5%, about a quarter as jams.',
   },
+  vipCbet: {
+    title: 'Continuation Betting: When to C-Bet, When to Check',
+    publisher: 'VIP Grinders (Telma Casaca)',
+    url: 'https://www.vip-grinders.com/poker-strategy/continuation-betting/',
+    date: '2026-05-28',
+    notes: 'Postflop drills. Dry static flops: bet 25-33% pot at high frequency. Wet connected flops: check more, bet 75-100%+ when betting. Out of position, c-bet about half as often as in position.',
+  },
+  vipRangeAdv: {
+    title: 'Range Advantage and Nut Advantage in Poker',
+    publisher: 'VIP Grinders (Telma Casaca)',
+    url: 'https://www.vip-grinders.com/poker-strategy/range-advantage/',
+    date: '2026-05-22',
+    notes: 'Postflop drills. Range advantage sets how often you bet; nut advantage sets how big. Dry K-high: c-bet about 76-91% at 33% pot. Monotone: about 30%, small. Paired low boards: often, very small.',
+  },
+  acevedoMPT: {
+    title: 'Modern Poker Theory',
+    publisher: 'Michael Acevedo (D&B Poker)',
+    url: null,
+    date: '2019',
+    notes: 'Postflop drills: minimum defense frequency, polarized betting, and bluffing with hands that have no showdown value.',
+  },
   selfNash: {
     title: 'Push/fold Nash equilibrium (computed in this app)',
     publisher: 'Holdem Trainer',

@@ -83,3 +83,23 @@ test('draw detection', () => {
   assert.equal(drawsOf(C('KdQd'), C('JsTc2h')).label, 'open-ended straight draw');
   assert.equal(drawsOf(C('KdQd'), C('JsTc2h9c8h')).outs, 0);
 });
+
+test('postflop board plans follow the published patterns', async () => {
+  const { flopPlan, bucketOf } = await import('../src/trainer/postflop.js');
+  const { openStrategy, defenseStrategy } = await import('../src/trainer/strategy.js');
+  const { HAND_CLASSES } = await import('../src/engine/hands.js');
+  const o = openStrategy({ table: 9, depth: 40, position: 'CO' }), d = defenseStrategy({ table: 9, depth: 40, opener: 'CO' });
+  const OR = HAND_CLASSES.filter((n) => o.action[n] === 'raise'), CR = HAND_CLASSES.filter((n) => d.action[n] === 'call');
+  const plan = (b) => flopPlan(OR, CR, C(b));
+  assert.equal(plan('Kc7d2s').plan, 'small-often');
+  assert.equal(plan('Ah8d3c').size, 'small');
+  assert.equal(plan('KhJh7d').plan, 'big-polar');
+  assert.equal(plan('6d5c4h').plan, 'check-more');
+  assert.equal(plan('Kh9h5h').plan, 'check-more');
+  assert.equal(plan('4d2c2s').size, 'small');
+  assert.equal(bucketOf(C('AsAd'), C('Kc7d2s')).b, 'strong');
+  assert.equal(bucketOf(C('7s7d'), C('Kc7d2s')).b, 'nutted');
+  assert.equal(bucketOf(C('9h8h'), C('Th7h2c')).b, 'draw');
+  assert.equal(bucketOf(C('Kd5c'), C('Kc7d2s')).b, 'medium');
+  assert.equal(bucketOf(C('4s3s'), C('Kc9d7h')).b, 'air');
+});
