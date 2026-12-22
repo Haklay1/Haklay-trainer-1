@@ -10,6 +10,7 @@ import * as progress from './trainer/progress.js';
 import { withSeed, newSeed } from './trainer/seed.js';
 import { summarize } from './trainer/stats.js';
 import { createAnalyzer } from './ui/analyzer.js';
+import { PROFILES, PROFILE_IDS } from './trainer/profiles.js';
 
 const main = document.getElementById('main');
 const store = {
@@ -37,7 +38,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const k of kids.flat(Infinity)) if (k != null && k !== false && k !== '') el.append(k.nodeType ? k : document.createTextNode(k));
   return el;
 };
-const chipRow = (items, current, onPick, multi = false) => h('div', { class: 'chips' },
+const chipRow = (items, current, onPick, multi = false, wrap = false) => h('div', { class: `chips${wrap ? ' wrap' : ''}` },
   items.map((it) => h('button', { class: 'chip', 'aria-pressed': String(multi ? current.includes(it.value) : it.value === current), onclick: () => onPick(it.value) }, it.label)));
 const select = (id, label, options, value, onChange) => h('div', { class: 'field' },
   h('label', { for: id }, label),
@@ -89,6 +90,9 @@ function viewTrain() {
         if (has && s.stacks.length === 1) return;
         s.stacks = has ? s.stacks.filter((x) => x !== v) : [...s.stacks, v].sort((a, b) => a - b); saveSettings();
       }, true)),
+      h('div', { class: 'setting' }, h('span', { class: 'lbl' }, 'Opponent in postflop drills'),
+        chipRow([...PROFILE_IDS.map((k) => ({ value: k, label: PROFILES[k].label })), { value: 'mixed', label: 'Mixed' }], s.opponent || 'balanced', (v) => { s.opponent = v; saveSettings(); }, false, true),
+        h('p', { class: 'hint' }, (s.opponent || 'balanced') === 'balanced' ? 'Balanced: answers follow sound default strategy. Pick a player type to practice exploiting it.' : s.opponent === 'mixed' ? 'Mixed: each hand is against a random player type, shown above the table.' : PROFILES[s.opponent].note)),
       h('p', { class: 'hint' }, 'Live tournament setup: big blind ante of 1bb. Opens show online sizes with the live size alongside.')),
     progress.reviewCount() ? h('div', { class: 'panel reviewcta' },
       h('div', {}, h('h3', {}, `${progress.reviewCount()} hand${progress.reviewCount() === 1 ? '' : 's'} to review`), h('p', { class: 'hint' }, 'Hands you missed come back until you get them right three times.')),

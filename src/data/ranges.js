@@ -87,6 +87,13 @@ export const SOURCES = {
     date: '2019',
     notes: 'Postflop drills: minimum defense frequency, polarized betting, and bluffing with hands that have no showdown value.',
   },
+  peleg: {
+    title: 'Uri Peleg on exploitative play (interviews and articles)',
+    publisher: 'PokerListings (Oct 2026); Net News Ledger (May 2022); The Poker Zoo podcast ep. 61',
+    url: 'https://www.pokerlistings.com/poker-strategies/pro-tips/you-need-to-give-opponents-enough-credit-advice-from-uri-peleg',
+    date: '2026-10-09',
+    notes: 'Inspiration for Exploit mode: build play around how opponents actually play, node-lock their tendencies to find the best response, soft vs hard exploits, and do not credit opponents with plays you have not seen. His charts and courses are paid and are not used; the opponent types are this app’s own models.',
+  },
   selfNash: {
     title: 'Push/fold Nash equilibrium (computed in this app)',
     publisher: 'Holdem Trainer',

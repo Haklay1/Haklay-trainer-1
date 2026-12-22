@@ -22,6 +22,8 @@ import { rangeVsRange } from '../engine/ranges-postflop.js';
 import { TABLE_POSITIONS, openStrategy, defenseStrategy } from './strategy.js';
 import { weightsFromSet, equityVsWeighted, narrow, drawsOf } from './analyze.js';
 import { postflopTable } from '../ui/table.js';
+import { PROFILES, PROFILE_IDS } from './profiles.js';
+export { PROFILES, PROFILE_IDS };
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const an = (w) => `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w}`;
@@ -30,6 +32,14 @@ const bb = (x) => `${Math.round(x * 10) / 10}bb`;
 const seed = () => Math.floor(Math.random() * 1e9); // follows the drill's seeded Math.random
 const RANK_WORD = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'Jack', 'Queen', 'King', 'Ace'];
 const SOURCE_NOTE = 'Rule model based on published solver findings (range advantage sets how often, nut advantage sets how big). It is a guide, not solver output.';
+
+// ---------- opponent types (Exploit mode, see profiles.js) ----------
+function profileFor(settings) {
+  const o = settings.opponent || 'balanced';
+  return o === 'mixed' ? pick(PROFILE_IDS) : PROFILES[o] ? o : 'balanced';
+}
+const vsLine = (id) => (id === 'balanced' ? '' : ` · vs ${PROFILES[id].short}`);
+const EXPLOIT_NOTE = 'Opponent types are this app’s own models of common player types, inspired by exploit-first coaching (Uri Peleg and others), not published numbers.';
 
 // ---------- spot setup ----------
 const OPEN_SIZE = { 25: 2, 40: 2.3, 60: 2.2 };
@@ -172,8 +182,11 @@ function dealHand(classes, board, preferred = null, accept = null) {
 }
 
 // ---------- 1. C-bet or check ----------
-function cbetAnswer(plan, bucket) {
+function cbetAnswer(plan, bucket, prof = 'balanced') {
   const both = ['bet', 'check'];
+  if (prof === 'station') return { nutted: ['bet'], strong: ['bet'], medium: ['bet'], draw: both, weak: ['check'], air: ['check'] }[bucket];
+  if (prof === 'nit') return { nutted: ['bet'], strong: ['bet'], medium: both, draw: ['bet'], weak: ['bet'], air: ['bet'] }[bucket];
+  if (prof === 'aggro') return { nutted: both, strong: both, medium: ['check'], draw: ['bet'], weak: ['check'], air: plan === 'small-often' ? both : ['check'] }[bucket];
   if (plan === 'small-often') return bucket === 'medium' ? both : ['bet'];
   if (plan === 'big-polar') return { nutted: ['bet'], strong: ['bet'], draw: ['bet'], weak: both, medium: ['check'], air: ['check'] }[bucket];
   return { nutted: both, strong: both, draw: both, weak: ['check'], medium: ['check'], air: ['check'] }[bucket];
@@ -181,16 +194,23 @@ function cbetAnswer(plan, bucket) {
 function sceneFor(s, board, heroCards, heroPos, villain, extra = {}) {
   return postflopTable({ size: s.table, heroPos, players: { [villain]: { tag: extra.tag, tagKind: extra.tagKind, bet: extra.bet || 0, stack: extra.vStack } }, board, pot: extra.pot ?? s.pot, stack: extra.stack ?? s.stack, heroCards });
 }
+const PROFILE_CBET = {
+  station: 'Against a calling station, bet every hand that beats what they call with (even medium pairs), and stop bluffing: they won’t fold.',
+  nit: 'Against a nit, bluff with almost everything: they fold most hands that missed. Medium hands can check, since they only call when they beat you.',
+  aggro: 'Against an aggressive player, check medium and strong hands to let them bluff, and don’t bluff into someone who check-raises a lot.',
+};
 export function cbetDrill(settings) {
   const s = spot(settings);
+  const prof = profileFor(settings);
   const board = dealFlop(pick(FAMILIES));
   const plan = flopPlan(s.openRange, s.callRange, board);
   const hero = dealHand(s.openRange, board, plan.plan === 'small-often' ? ['medium', 'air', 'weak', 'strong'] : null);
   const b = bucketOf(hero, board);
-  const correct = cbetAnswer(plan.plan, b.b);
+  const correct = cbetAnswer(plan.plan, b.b, prof);
+  const base = cbetAnswer(plan.plan, b.b);
   return {
-    drill: 'cbet', tags: [`${s.depth}bb ${s.opener}`, plan.family],
-    scene: { line: `You opened ${s.opener}, BB called · ${s.depth}bb`, hero, table2: sceneFor(s, board, hero, s.opener, 'BB', { tag: 'Checks', tagKind: 'call' }) },
+    drill: 'cbet', tags: [`${s.depth}bb ${s.opener}`, plan.family, prof],
+    scene: { line: `You opened ${s.opener}, BB called · ${s.depth}bb${vsLine(prof)}`, hero, table2: sceneFor(s, board, hero, s.opener, 'BB', { tag: 'Checks', tagKind: 'call' }) },
     prompt: `The big blind checks to you. Do you c-bet?`,
     options: [{ id: 'bet', label: 'Bet' }, { id: 'check', label: 'Check' }],
     grade(id) {
@@ -202,12 +222,18 @@ export function cbetDrill(settings) {
           `Board: ${plan.why}`,
           `Your range has ${pct(plan.eq)} equity against the big blind’s. Near-nut hands: you ${pct(plan.so)}, BB ${pct(plan.sc)}.`,
           `You have ${handName(hero, board).toLowerCase()}${b.dr.label ? ` with ${an(b.dr.label)}` : ''}: ${BUCKET_WORD[b.b]}.`,
-          handAdvice(plan.plan, b.b),
+          prof === 'balanced' ? handAdvice(plan.plan, b.b) : PROFILE_CBET[prof],
+          prof !== 'balanced' ? exploitDiff(base, correct) : null,
           SOURCE_NOTE,
+          prof !== 'balanced' ? EXPLOIT_NOTE : null,
         ],
       };
     },
   };
+}
+function exploitDiff(base, now, word = (x) => cap(x)) {
+  const same = base.length === now.length && base.every((x) => now.includes(x));
+  return same ? 'Against a balanced player the answer would be the same.' : `Against a balanced player: ${base.map(word).join(' or ')}.`;
 }
 function handAdvice(plan, bucket) {
   if (plan === 'small-often') return bucket === 'medium'
@@ -234,19 +260,25 @@ function handAdvice(plan, bucket) {
 // ---------- 2. C-bet size ----------
 export function cbetSizeDrill(settings) {
   const s = spot(settings);
+  const prof = profileFor(settings);
   let board, plan, hero;
   for (let i = 0; i < 6; i++) {
     board = dealFlop(pick([...FAMILIES, 'wet', 'wet']));
     plan = flopPlan(s.openRange, s.callRange, board);
-    hero = dealHand(s.openRange, board, null, (k) => cbetAnswer(plan.plan, k).includes('bet'));
+    hero = dealHand(s.openRange, board, null, (k) => cbetAnswer(plan.plan, k, prof).includes('bet'));
     if (hero) break;
   }
   const b = bucketOf(hero, board);
-  const correct = plan.size;
+  const valueHand = ['nutted', 'strong', 'medium'].includes(b.b);
+  const correct = prof === 'station' ? (valueHand ? 'big' : 'small') : prof === 'nit' ? 'small' : plan.size;
+  const profWhy = {
+    station: valueHand ? 'Against a calling station, bet bigger with value hands: they call anyway, so make them pay.' : 'Against a calling station a bluff rarely works, so if you bet at all, keep it small.',
+    nit: 'Against a nit, small bets do the job: they fold their misses to any size, so don’t risk more than you need.',
+  }[prof];
   const small = Math.round(s.pot * 0.33 * 10) / 10, big = Math.round(s.pot * 0.75 * 10) / 10;
   return {
-    drill: 'cbetsize', tags: [`${s.depth}bb ${s.opener}`, plan.family],
-    scene: { line: `You opened ${s.opener}, BB called · ${s.depth}bb`, hero, table2: sceneFor(s, board, hero, s.opener, 'BB', { tag: 'Checks', tagKind: 'call' }) },
+    drill: 'cbetsize', tags: [`${s.depth}bb ${s.opener}`, plan.family, prof],
+    scene: { line: `You opened ${s.opener}, BB called · ${s.depth}bb${vsLine(prof)}`, hero, table2: sceneFor(s, board, hero, s.opener, 'BB', { tag: 'Checks', tagKind: 'call' }) },
     prompt: 'The big blind checks and you decide to bet. Which size?',
     options: [{ id: 'small', label: `Small · ⅓ pot (${bb(small)})` }, { id: 'big', label: `Big · ¾ pot (${bb(big)})` }],
     grade(id) {
@@ -255,8 +287,10 @@ export function cbetSizeDrill(settings) {
         explain: [
           plan.why,
           `Near-nut hands: you ${pct(plan.so)} of your range, BB ${pct(plan.sc)}. ${plan.size === 'big' ? 'You have the nut advantage, which supports bigger bets.' : plan.nutAdv ? 'You hold more strong hands, but on this board a small bet still does the job: big bets only get called by hands that beat you.' : 'You don’t have a clear nut advantage, so keep bets small.'}`,
-          `On a given board, one size for your whole betting range hides your hand: ${handName(hero, board).toLowerCase()} uses the same size as your bluffs.`,
+          profWhy || `On a given board, one size for your whole betting range hides your hand: ${handName(hero, board).toLowerCase()} uses the same size as your bluffs.`,
+          profWhy && correct !== plan.size ? `Against a balanced player: ${plan.size === 'small' ? 'small' : 'big'}.` : null,
           SOURCE_NOTE,
+          prof !== 'balanced' ? EXPLOIT_NOTE : null,
         ],
       };
     },
@@ -266,29 +300,31 @@ export function cbetSizeDrill(settings) {
 // ---------- 3. Facing a c-bet (you're the big blind) ----------
 export function facingCbetDrill(settings) {
   const s = spot(settings);
+  const prof = profileFor(settings);
+  const P = PROFILES[prof];
   const board = dealFlop(pick(FAMILIES));
   const plan = flopPlan(s.openRange, s.callRange, board);
   const betFrac = plan.size === 'small' ? 0.33 : 0.75;
   const bet = Math.round(s.pot * betFrac * 10) / 10;
   const hero = dealHand(s.callRange, board, null);
   const b = bucketOf(hero, board);
-  let vRange = narrow(weightsFromSet(s.openRange, hero), board, 'bet', hero);
-  // A small c-bet is a range bet: much less narrowing.
-  if (plan.size === 'small') vRange = vRange.map((x) => ({ c: x.c, w: Math.sqrt(x.w) }));
+  let vRange = narrow(weightsFromSet(s.openRange, hero), board, 'bet', hero, P.bet);
+  // A small c-bet from a balanced player is a range bet: much less narrowing.
+  if (plan.size === 'small' && prof === 'balanced') vRange = vRange.map((x) => ({ c: x.c, w: Math.sqrt(x.w) }));
   const eq = equityVsWeighted(hero, board, [vRange], 3000, seed()).equity;
   const need = bet / (s.pot + 2 * bet);
   const real = { nutted: 1, strong: 0.95, draw: 1, medium: 0.85, weak: 0.7, air: 0.6 }[b.b];
   const eff = eq * real;
   let correct;
-  if (b.b === 'nutted') correct = ['raise', 'call'];
-  else if (b.dr.outs >= 12) correct = ['raise', 'call'];
+  if (b.b === 'nutted') correct = prof === 'aggro' ? ['call', 'raise'] : ['raise', 'call'];
+  else if (b.dr.outs >= 12) correct = prof === 'station' ? ['call'] : ['raise', 'call'];
   else if (eff >= need + 0.03) correct = ['call'];
   else if (eff >= need - 0.03) correct = ['call', 'fold'];
   else correct = ['fold'];
   const mdf = s.pot / (s.pot + bet);
   return {
-    drill: 'facecbet', tags: [`${s.depth}bb vs ${s.opener}`, plan.family],
-    scene: { line: `${s.opener} opened, you called in the BB · ${s.depth}bb`, hero, table2: sceneFor(s, board, hero, 'BB', s.opener, { tag: `Bets ${bb(bet)}`, tagKind: 'raise', bet, vStack: s.stack - bet }) },
+    drill: 'facecbet', tags: [`${s.depth}bb vs ${s.opener}`, plan.family, prof],
+    scene: { line: `${s.opener} opened, you called in the BB · ${s.depth}bb${vsLine(prof)}`, hero, table2: sceneFor(s, board, hero, 'BB', s.opener, { tag: `Bets ${bb(bet)}`, tagKind: 'raise', bet, vStack: s.stack - bet }) },
     prompt: `You check and ${s.opener} bets ${bb(bet)} into ${bb(s.pot)}. What do you do?`,
     options: [{ id: 'fold', label: 'Fold' }, { id: 'call', label: 'Call' }, { id: 'raise', label: 'Raise' }],
     grade(id) {
@@ -301,8 +337,10 @@ export function facingCbetDrill(settings) {
           b.b === 'nutted' ? 'Raise for value, or call to keep their bluffs in. Both work.'
             : b.dr.outs >= 12 ? 'A big draw is a great raise: you can win now, and you have lots of equity when called.'
               : correct.includes('call') ? 'Calling makes money against this bet.' : 'Your hand doesn’t have enough equity to continue.',
-          `Against a ${plan.size === 'small' ? 'small' : 'big'} bet you should keep about ${pct(mdf)} of your range overall, so ${plan.size === 'small' ? 'fold only your weakest hands' : 'you can fold more of your weak hands'}.`,
+          prof === 'balanced' ? `Against a ${plan.size === 'small' ? 'small' : 'big'} bet you should keep about ${pct(mdf)} of your range overall, so ${plan.size === 'small' ? 'fold only your weakest hands' : 'you can fold more of your weak hands'}.`
+            : { station: 'A calling station rarely bluffs, so their bets are mostly real hands: fold more. And don’t raise draws, because they won’t fold.', nit: 'A nit only bets strong hands, so give their bet lots of credit and fold more than the usual defense numbers say.', aggro: 'An aggressive player bets lots of weak hands, so call down lighter. With very strong hands, calling lets them keep bluffing.' }[prof],
           SOURCE_NOTE,
+          prof !== 'balanced' ? EXPLOIT_NOTE : null,
         ],
       };
     },
@@ -332,23 +370,26 @@ const TURN_WORD = {
   overcard: 'is a high overcard, which is good for the opener’s range', blank: 'changes little (a blank)',
 };
 
-function turnAnswer(bucket, eq, type, dr) {
+function turnAnswer(bucket, eq, type, dr, prof = 'balanced') {
+  if (prof === 'station') return eq >= 0.5 ? ['bet'] : dr.outs >= 8 ? ['bet', 'check'] : ['check'];
+  if (prof === 'nit') return eq >= 0.7 ? ['bet'] : eq >= 0.45 && dr.outs < 8 ? ['check'] : ['bet'];
+  if (prof === 'aggro') return eq >= 0.75 ? ['bet', 'check'] : dr.outs >= 8 ? ['bet'] : ['check'];
   if (eq >= 0.62) return type === 'flush' || type === 'straight' ? (eq >= 0.75 ? ['bet'] : ['bet', 'check']) : ['bet'];
   if (bucket === 'draw' || dr.outs >= 8) return dr.outs >= 12 ? ['bet'] : ['bet', 'check'];
   if (eq >= 0.4) return ['check'];
   if (type === 'overcard') return ['bet'];
   return ['check'];
 }
-function setupTurn(settings, preferred = null) {
+function setupTurn(settings, preferred = null, prof = 'balanced') {
   for (let i = 0; i < 12; i++) {
     const s = spot(settings);
     const board = dealFlop(pick(FAMILIES));
     const plan = flopPlan(s.openRange, s.callRange, board);
-    const hero = dealHand(s.openRange, board, preferred, (k) => cbetAnswer(plan.plan, k).includes('bet'));
+    const hero = dealHand(s.openRange, board, preferred, (k) => cbetAnswer(plan.plan, k, prof).includes('bet'));
     if (!hero) continue;
     const flopBet = Math.round(s.pot * (plan.size === 'small' ? 0.33 : 0.75) * 10) / 10;
     const pot = s.pot + 2 * flopBet;
-    const range = narrow(weightsFromSet(s.callRange, hero), board, 'call', hero);
+    const range = narrow(weightsFromSet(s.callRange, hero), board, 'call', hero, PROFILES[prof].call);
     const deck = shuffle(fullDeck().filter((c) => !board.includes(c) && !hero.includes(c)));
     return { s, board, plan, hero, flopBet, pot, range, deck, stack: s.stack - flopBet };
   }
@@ -357,17 +398,19 @@ function setupTurn(settings, preferred = null) {
 
 // ---------- 4. Turn barrel ----------
 export function turnBarrelDrill(settings) {
-  const t = setupTurn(settings);
+  const prof = profileFor(settings);
+  const t = setupTurn(settings, null, prof);
   const turn = t.deck[0];
   const board = [...t.board, turn];
   const b = bucketOf(t.hero, board);
   const eq = equityVsWeighted(t.hero, board, [t.range], 3000, seed()).equity;
   const type = turnType(t.board, turn);
-  const correct = turnAnswer(b.b, eq, type, b.dr);
+  const correct = turnAnswer(b.b, eq, type, b.dr, prof);
+  const base = turnAnswer(b.b, eq, type, b.dr);
   const { s } = t;
   return {
-    drill: 'barrel', tags: [`${s.depth}bb ${s.opener}`, type],
-    scene: { line: `Flop: you bet ${bb(t.flopBet)}, BB called · turn`, hero: t.hero, table2: sceneFor(s, board, t.hero, s.opener, 'BB', { tag: 'Checks', tagKind: 'call', pot: t.pot, stack: t.stack, vStack: t.stack }) },
+    drill: 'barrel', tags: [`${s.depth}bb ${s.opener}`, type, prof],
+    scene: { line: `Flop: you bet ${bb(t.flopBet)}, BB called · turn${vsLine(prof)}`, hero: t.hero, table2: sceneFor(s, board, t.hero, s.opener, 'BB', { tag: 'Checks', tagKind: 'call', pot: t.pot, stack: t.stack, vStack: t.stack }) },
     prompt: `The big blind checks the turn. Bet again or check?`,
     options: [{ id: 'bet', label: 'Bet' }, { id: 'check', label: 'Check' }],
     grade(id) {
@@ -377,11 +420,14 @@ export function turnBarrelDrill(settings) {
         explain: [
           `The turn ${cardToString(turn)} ${TURN_WORD[type]}.`,
           `You have ${handName(t.hero, board).toLowerCase()}${b.dr.label ? ` with ${an(b.dr.label)}` : ''}: about ${pct(eq)} against the hands that called the flop.`,
-          eq >= 0.62 ? (correct.length > 1 ? 'You’re ahead, but this card helps their draws. Betting for value or checking to control the pot both work.' : 'You’re well ahead of the calling range, so keep betting for value.')
+          prof !== 'balanced' ? null : eq >= 0.62 ? (correct.length > 1 ? 'You’re ahead, but this card helps their draws. Betting for value or checking to control the pot both work.' : 'You’re well ahead of the calling range, so keep betting for value.')
             : b.dr.outs >= 8 ? `Your draw has about ${b.dr.outs} outs. Betting again as a semi-bluff wins when they fold and can still hit on the river.`
               : eq >= 0.4 ? 'A medium hand: worse hands fold to a bet and better ones call. Check and try to get to showdown cheaply.'
                 : type === 'overcard' ? 'This card hits your range more than theirs, so it’s a good card to keep bluffing on.' : 'This card doesn’t help your range, and you have little equity. Check and give up.',
+          prof !== 'balanced' ? { station: 'Against a calling station: keep betting any hand that’s ahead of their wide calling range, and don’t bluff.', nit: 'Against a nit: they called the flop with a strong range, so value bet only very strong hands, but keep bluffing, since they still fold a lot.', aggro: 'Against an aggressive player: check medium and strong hands to let them bluff, and keep semi-bluffing your draws.' }[prof] : null,
+          prof !== 'balanced' ? exploitDiff(base, correct) : null,
           SOURCE_NOTE,
+          prof !== 'balanced' ? EXPLOIT_NOTE : null,
         ],
       };
     },
@@ -389,36 +435,66 @@ export function turnBarrelDrill(settings) {
 }
 
 // ---------- 5. River: value, bluff or check ----------
+// Share of a range that folds to a bet, and hero's equity against the part that calls.
+function foldModel(hero, board, range, prof) {
+  const f = PROFILES[prof].foldTo;
+  let total = 0, folds = 0;
+  const callers = [];
+  for (const x of range) {
+    if (x.w <= 0) continue;
+    const k = bucketOf(x.c, board).b;
+    const pf = f[k] ?? 0;
+    total += x.w; folds += x.w * pf;
+    if (pf < 1) callers.push({ c: x.c, w: x.w * (1 - pf) });
+  }
+  return { fold: total ? folds / total : 0, callers };
+}
 export function riverDrill(settings) {
+  const prof = profileFor(settings);
   for (let i = 0; i < 12; i++) {
     // Mostly draws and weak hands on the flop, so the river has bluffs and missed draws as well as value.
-    const t = setupTurn(settings, i < 8 && Math.random() < 0.65 ? ['draw', 'weak', 'air'] : null);
+    const t = setupTurn(settings, i < 8 && Math.random() < 0.65 ? ['draw', 'weak', 'air'] : null, prof);
     const turn = t.deck[0], river = t.deck[1];
     const turnBoard = [...t.board, turn];
     const tb = bucketOf(t.hero, turnBoard);
     const teq = equityVsWeighted(t.hero, turnBoard, [t.range], 1500, seed()).equity;
     const type = turnType(t.board, turn);
-    if (!turnAnswer(tb.b, teq, type, tb.dr).includes('bet')) continue;
+    if (!turnAnswer(tb.b, teq, type, tb.dr, prof).includes('bet')) continue;
     const turnBet = Math.round(t.pot * 0.66 * 10) / 10;
     const pot = t.pot + 2 * turnBet;
     const stack = t.stack - turnBet;
-    const range = narrow(t.range, turnBoard, 'call', t.hero);
+    const range = narrow(t.range, turnBoard, 'call', t.hero, PROFILES[prof].call);
     const board = [...turnBoard, river];
     const eq = equityVsWeighted(t.hero, board, [range], 2500, seed()).equity;
     const dr = tb.dr;
     const missed = dr.outs >= 4 && eq < 0.3;
-    let correct;
-    if (eq >= 0.62) correct = ['value'];
-    else if (eq >= 0.55) correct = ['value', 'check'];
-    else if (eq >= 0.25) correct = ['check'];
-    else if (eq >= 0.15 && !missed) correct = ['check', 'bluff'];
-    else correct = ['bluff'];
+    const riverAnswer = (p) => {
+      if (p === 'balanced') {
+        if (eq >= 0.62) return ['value'];
+        if (eq >= 0.55) return ['value', 'check'];
+        if (eq >= 0.25) return ['check'];
+        if (eq >= 0.15 && !missed) return ['check', 'bluff'];
+        return ['bluff'];
+      }
+      // Exploit: value bet if you beat the hands that call; bluff if they fold often enough.
+      const fm = foldModel(t.hero, board, range, p);
+      const callEq = fm.callers.length ? equityVsWeighted(t.hero, board, [fm.callers], 1500, seed()).equity : 1;
+      const need = 0.75 / 1.75;
+      if (callEq >= 0.55) return ['value'];
+      if (callEq >= 0.48) return ['value', 'check'];
+      if (eq < 0.35 && fm.fold >= need + 0.05) return ['bluff'];
+      if (eq < 0.35 && fm.fold >= need - 0.03) return ['bluff', 'check'];
+      return ['check'];
+    };
+    const correct = riverAnswer(prof);
+    const base = prof === 'balanced' ? correct : riverAnswer('balanced');
+    const fmNow = prof === 'balanced' ? null : foldModel(t.hero, board, range, prof);
     const { s } = t;
     const rb = Math.round(pot * 0.75 * 10) / 10;
     const foldNeed = rb / (pot + rb);
     return {
-      drill: 'river', tags: [`${s.depth}bb ${s.opener}`],
-      scene: { line: `You bet flop and turn, BB called both · river`, hero: t.hero, table2: sceneFor(s, board, t.hero, s.opener, 'BB', { tag: 'Checks', tagKind: 'call', pot, stack, vStack: stack }) },
+      drill: 'river', tags: [`${s.depth}bb ${s.opener}`, prof],
+      scene: { line: `You bet flop and turn, BB called both · river${vsLine(prof)}`, hero: t.hero, table2: sceneFor(s, board, t.hero, s.opener, 'BB', { tag: 'Checks', tagKind: 'call', pot, stack, vStack: stack }) },
       prompt: `The big blind checks the river. Pot ${bb(pot)}. What do you do?`,
       options: [{ id: 'value', label: 'Bet for value' }, { id: 'bluff', label: 'Bet as a bluff' }, { id: 'check', label: 'Check' }],
       grade(id) {
@@ -427,12 +503,14 @@ export function riverDrill(settings) {
           headline: correct.map(cap).join(' or '),
           explain: [
             `You have ${handName(t.hero, board).toLowerCase()}${missed ? `, a missed ${dr.label}` : ''}. Against the hands that called twice you win about ${pct(eq)} at showdown.`,
-            eq >= 0.62 ? 'You beat most of what calls, so bet for value.'
+            fmNow ? `Against ${PROFILES[prof].short}, about ${pct(fmNow.fold)} of the hands that got here fold to a ¾-pot bet. A bluff needs ${pct(foldNeed)}, so ${fmNow.fold >= foldNeed ? 'bluffing makes money here' : 'a bluff loses money here'}. ${{ station: 'Stations call with almost any pair, so value bet thinner and don’t bluff.', nit: 'Nits fold everything but strong hands. After calling twice their range is mostly strong, so value bet only hands that beat it, and bluff when enough of it can still fold.', aggro: 'Aggressive players don’t fold much once they’ve called twice, so bluff less and value bet hands that beat their bluff-catchers.' }[prof]}`
+            : eq >= 0.62 ? 'You beat most of what calls, so bet for value.'
               : eq >= 0.55 ? 'A thin value bet: it’s close. Checking is fine too.'
                 : eq >= 0.25 ? 'You beat some hands but not the ones that call a bet. Check and take your showdown value.'
                   : `You almost never win at showdown, so a bet is your only way to win. A ¾-pot bluff (${bb(rb)}) needs them to fold ${pct(foldNeed)} of the time.`,
-            'Rule of thumb: bet your best hands, bluff with your worst ones (missed draws), and check the hands in between.',
+            fmNow ? exploitDiff(base, correct) : 'Rule of thumb: bet your best hands, bluff with your worst ones (missed draws), and check the hands in between.',
             SOURCE_NOTE,
+            fmNow ? EXPLOIT_NOTE : null,
           ],
         };
       },

@@ -103,3 +103,18 @@ test('postflop board plans follow the published patterns', async () => {
   assert.equal(bucketOf(C('Kd5c'), C('Kc7d2s')).b, 'medium');
   assert.equal(bucketOf(C('4s3s'), C('Kc9d7h')).b, 'air');
 });
+
+test('exploit mode changes answers the expected way', async () => {
+  const { DRILLS } = await import('../src/trainer/drills.js');
+  const { withSeed } = await import('../src/trainer/seed.js');
+  const run = (id, opponent, n = 25) => Array.from({ length: n }, (_, i) => withSeed(1000 + i, () => DRILLS[id].make({ table: 9, stacks: [40], opponent })))
+    .map((q) => q.grade(q.options[0].id).correctIds);
+  // Never bluff a calling station on the river.
+  assert.ok(run('river', 'station').every((ids) => !(ids.length === 1 && ids[0] === 'bluff')));
+  // Against a nit, c-betting is almost always right.
+  const nit = run('cbet', 'nit');
+  assert.ok(nit.filter((ids) => ids.includes('bet')).length >= nit.length * 0.9);
+  // Mixed mode tags each question with a player type.
+  const q = withSeed(7, () => DRILLS.facecbet.make({ table: 9, stacks: [40], opponent: 'mixed' }));
+  assert.ok(['balanced', 'station', 'nit', 'aggro'].includes(q.tags.at(-1)));
+});

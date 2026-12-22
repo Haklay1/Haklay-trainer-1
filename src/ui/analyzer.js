@@ -4,6 +4,7 @@ import { cardToString, RANKS, SUITS, makeCard } from '../engine/cards.js';
 import { classOfCards } from '../engine/hands.js';
 import { STACK_OPTIONS, seatsBefore, seatsAfter, handFlow, analyzeHand } from '../trainer/analyze.js';
 import { renderTable, postflopTable } from './table.js';
+import { PROFILES, PROFILE_IDS } from '../trainer/profiles.js';
 
 const NEED = [3, 1, 1];
 const STREET = ['Flop', 'Turn', 'River'];
@@ -180,7 +181,7 @@ export function createAnalyzer({ h, card, cardRow, grid, legend, render, store, 
   const toHand = () => {
     const D = d();
     return {
-      table: D.table, stack: D.stack, heroPos: D.heroPos, hero: D.hero, pre: D.pre,
+      table: D.table, stack: D.stack, heroPos: D.heroPos, hero: D.hero, pre: D.pre, opponent: D.opponent || 'balanced',
       streets: D.streets.map((s, i) => ({ board: s.board.every((c) => c != null) && s.board.length === NEED[i] ? s.board : [], actions: s.actions })),
       shown: Object.fromEntries(Object.entries(D.shown).filter(([, a]) => a.every((c) => c != null))),
     };
@@ -252,7 +253,8 @@ export function createAnalyzer({ h, card, cardRow, grid, legend, render, store, 
         row('Table', chips([9, 8, 6].map((n) => ({ value: n, label: `${n}-handed` })), D.table, (v) => update(() => { D.table = v; resetPre(false); }))),
         row('Your stack at the start of the hand', chips(STACK_OPTIONS.map((v) => ({ value: v, label: `${v}bb` })), D.stack, (v) => update(() => { D.stack = v; resetStreets(); }), true)),
         row('Your seat', chips(seats.map((p) => ({ value: p, label: p })), D.heroPos, (v) => update(() => { D.heroPos = v; resetPre(false); }), true)),
-        row('Your cards', slots('hero', 2))),
+        row('Your cards', slots('hero', 2)),
+        row('Opponent type', chips(PROFILE_IDS.map((k) => ({ value: k, label: PROFILES[k].label })), D.opponent || 'balanced', (v) => update(() => { D.opponent = v; }), true))),
       preflopPanel(),
     ];
     if (err) out.push(h('p', { class: 'lede' }, err));
@@ -345,7 +347,7 @@ export function createAnalyzer({ h, card, cardRow, grid, legend, render, store, 
           st.equity != null && !Number.isNaN(st.equity) ? h('div', { class: 'hint' }, `Equity vs estimated range: `, h('b', {}, pct(st.equity))) : null,
           st.actual != null ? h('div', { class: 'hint' }, 'Equity vs their actual cards: ', h('b', {}, pct(st.actual))) : null))) : null,
       res.villains?.length ? h('div', { class: 'note' }, h('b', {}, 'Opponent ranges used: '), res.villains.map((v) => v.label).join('; '),
-        '. After the flop, each range is narrowed by what the player did (bets keep stronger hands, checks keep weaker ones). This is a rough model, not a solver.') : null,
+        '. After the flop, each range is narrowed by what the player did (bets keep stronger hands, checks keep weaker ones)', hand.opponent && hand.opponent !== 'balanced' ? `, adjusted for ${PROFILES[hand.opponent].short}` : '', '. This is a rough model, not a solver.') : null,
       h('div', { class: 'controls' },
         h('button', { class: 'btn secondary', onclick: () => { A.mode = 'edit'; render(); } }, 'Edit this hand'),
         h('button', { class: 'btn', onclick: () => { const D = d(); A.draft = blankDraft(D.table); A.draft.stack = D.stack; save(); A.mode = 'edit'; render(); window.scrollTo(0, 0); } }, 'Analyze another hand')),

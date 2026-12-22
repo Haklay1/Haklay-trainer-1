@@ -13,6 +13,7 @@ import { rankOf, suitOf, seededRng } from '../engine/cards.js';
 import { HAND_CLASSES, parseRange, combosOf, classOfCards, classInfo, rangePercent } from '../engine/hands.js';
 import { equityVsHands } from '../engine/equity.js';
 import { describeHand, boardTexture } from '../engine/describe.js';
+import { PROFILES } from './profiles.js';
 import {
   TABLE_POSITIONS, nineMaxSeat, openStrategy, defenseStrategy, pushFold, callShove, squeezeStrategy, squeezeSpots, getMultiway,
 } from './strategy.js';
@@ -383,8 +384,8 @@ const NARROW = {
   call: { strong: 0.8, medium: 1, draw: 0.9, weak: 0.12 },
   check: { strong: 0.45, medium: 0.9, draw: 0.7, weak: 1 },
 };
-export function narrow(range, board, action, dead = []) {
-  const m = NARROW[action];
+export function narrow(range, board, action, dead = [], weights = null) {
+  const m = weights || NARROW[action];
   if (!m || board.length < 3) return range;
   const d = new Set([...board, ...dead]);
   const live = range.filter((x) => x.w > 0 && !d.has(x.c[0]) && !d.has(x.c[1]));
@@ -477,7 +478,9 @@ export function analyzeHand(hand, { iterations = 6000 } = {}) {
       }
       if (p !== heroPos && ranges[p]) {
         const kind = a.act === 'allin' ? 'raise' : a.act;
-        ranges[p] = narrow(ranges[p], board, kind, hero);
+        const P = PROFILES[hand.opponent] || PROFILES.balanced;
+        const w = kind === 'bet' ? P.bet : kind === 'call' ? P.call : kind === 'raise' && P.bet ? Object.fromEntries(Object.entries(P.bet).map(([k, v]) => [k, v * (k === 'strong' ? 1 : 0.6)])) : null;
+        ranges[p] = narrow(ranges[p], board, kind, hero, w);
       }
       if (inHand.size <= 1) break;
     }
