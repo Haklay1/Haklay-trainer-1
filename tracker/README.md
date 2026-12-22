@@ -4,24 +4,27 @@ A separate phone app for tracking live poker sessions: tournaments and cash game
 Served from this repository at https://haklay1.github.io/Haklay-trainer-1/tracker/ once merged to `main`.
 Install it like the trainer: Safari > Share > Add to Home Screen, or Chrome > Install app.
 
-## What it does (v0.1)
-- **Live:** start a tournament or cash session, then log rebuys, add-ons, top-ups, bounties, expenses,
-  stack updates (chips and big blind, shown in big blinds), hand notes and player notes. End it with the
-  prize (finish place and field size) or the cash-out.
-- **Sessions:** every session by month with its result; open one to see the stack chart and everything
-  logged, and to edit or delete any entry. Sessions you already played can be added after the fact.
-- **Stats:** net result, invested and returned, winning sessions, deepest drop, running result chart;
-  tournaments (ROI, cashes, average cost, biggest cash, average finish); cash ($ and big blinds an hour);
-  results by month, venue and buy-in or stakes. Filter by game type, period and venue.
-- **Review:** flagged hands with a takeaway, the spots tagged most in the last 90 days, and player notes
-  collected by name across sessions with search.
-- **Export:** executive summary (a one-page HTML report that prints to PDF, or plain text to copy);
-  raw data as two CSV files (one row per session; one row per entry or note); a JSON backup that can be
-  restored on another phone.
+## What it does (v0.2)
+- **Live:** start a tournament or cash game (cash starts at 1/3, 8-handed). Three panes while you play:
+  - *Session:* re-entries, add-ons, top-ups, bounties, expenses, stack in big blinds, hand and player notes.
+  - *Hands (optional):* tap your cards on the 13x13 grid, then your preflop action. The position moves on by itself.
+  - *Table:* a seat map with player types (Maniac, LAG, TAG, Nit, Fish). Known names fill in their type and earlier notes.
+  - Also: break timer and reminder, stop-loss and stop-win warnings, and Undo after each entry.
+- **Multi-day tournaments:** each flight or day is its own session, joined as one event. End a day as busted, bagged or
+  in the money; then start the next day from the bag or play another flight. An event counts once in the results, after it ends.
+- **Sessions:** every session by month; open one to edit anything. Past sessions can be added and joined to an event.
+- **Stats:** result, ROI, cashes, cash win rate, streak, best and worst; by month, mood, how it went, tournament type,
+  venue and stakes; VPIP, PFR and 3-bet with a position table and a hand grid.
+- **Bankroll:** balance, deposits and withdrawals, a goal, and how many buy-ins you have at each level you play.
+- **Review:** flagged hands with a takeaway, the spots tagged most, and player notes by name.
+- **Export:** executive summary (HTML report or text), two CSV files, a JSON backup with restore, and import of a
+  PocketTrack "Export Data" file.
 
 Data stays in the browser's local storage on the phone (key `st-data-v1`).
 
 ## Code
 - `src/model.js` data model and all the maths (pure, tested in `tests/tracker.test.js`).
 - `src/export.js` CSV, JSON backup and executive summary builders.
-- `src/app.js` the UI. `sw.js` offline cache (its own, separate from the trainer's).
+- `src/import.js` reads PocketTrack exports.
+- `src/state.js` saved data, helpers and undo; `src/sheets.js` the forms; `src/charts.js` the charts; `src/app.js` the screens.
+- `sw.js` offline cache (its own, separate from the trainer's).
