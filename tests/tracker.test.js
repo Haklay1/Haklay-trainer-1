@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newSession, normalize, totals, hours, results, summarize, filterResults, continuable, groupBy, levelKey, tagCounts, playerBook, stackSeries, validBackup, uid,
-  positions, nextPosition, handStats, HAND_GRID, newBankroll, balance, cover, limitAlert, cashNow, stageFor, nextDayLabel, nextFlightLabel } from '../tracker/src/model.js';
+  positions, nextPosition, handStats, logOf, HAND_GRID, newBankroll, balance, cover, limitAlert, cashNow, stageFor, nextDayLabel, nextFlightLabel } from '../tracker/src/model.js';
 import { isPocketTrack, fromPocketTrack } from '../tracker/src/import.js';
 import { sessionsCsv, detailCsv, summaryText, summaryHtml, backupJson, money } from '../tracker/src/export.js';
 
@@ -132,7 +132,16 @@ test('positions and the hand log', () => {
   assert.equal(nextPosition('BB', 8), 'SB'); assert.equal(nextPosition('BTN', 8), 'CO'); assert.equal(nextPosition('UTG', 8), 'BB');
   assert.equal(new Set(HAND_GRID.flat()).size, 169); assert.equal(HAND_GRID[0][1], 'AKs'); assert.equal(HAND_GRID[1][0], 'AKo');
   const st = handStats([{ pos: 'BTN', hand: 'AKs', action: 'Raise', result: 'Won' }, { pos: 'BTN', hand: null, action: 'Fold' }, { pos: 'BB', hand: '72o', action: 'Check' }, { pos: 'BB', hand: 'AKs', action: 'Call' }]);
-  assert.equal(st.vpip, 50); assert.equal(st.pfr, 25); assert.equal(st.won, 100); assert.equal(st.byPos.find((p) => p.pos === 'BTN').vpip, 50); assert.deepEqual(st.classes.AKs, { n: 2, played: 2 });
+  assert.equal(st.vpip, 50); assert.equal(st.pfr, 25); assert.equal(st.won, 1); assert.equal(st.byPos.find((p) => p.pos === 'BTN').vpip, 50); assert.equal(st.classes.AKs.n, 2); assert.equal(st.classes.AKs.played, 2); assert.equal(st.folded, 1); assert.equal(st.af, 1);
+  assert.deepEqual(handStats([{ pos: 'MP', action: 'Fold' }, { pos: 'BB', action: 'Fold' }, { pos: 'UTG', action: 'Fold' }]).byPos.map((p) => p.pos), ['UTG', 'MP', 'BB']);
+});
+
+test('logged hand money counts in cash games only', () => {
+  const c = cash(1), t = mtt(2);
+  c.log = [{ id: '1', pos: 'BTN', hand: 'KK', action: 'Raise', result: 'Won', amount: 120 }, { id: '2', pos: 'BTN', hand: 'KK', action: 'Call', result: 'Lost', amount: 200 }, { id: '3', pos: 'BB', hand: 'KK', action: 'Call', result: 'Won', amount: null }];
+  t.log = [{ id: '4', pos: 'BTN', hand: 'KK', action: 'All-in', result: 'Won', amount: 50000 }];
+  const st = handStats(logOf([c, t]));
+  assert.equal(st.money, -80); assert.equal(st.moneyOf, 2); assert.equal(st.classes.KK.won, 3); assert.equal(st.byPos.find((p) => p.pos === 'BB').moneyOf, 0);
 });
 
 test('bankroll, cover and limits', () => {
@@ -154,6 +163,7 @@ test('bankroll, cover and limits', () => {
 test('PocketTrack import', () => {
   const file = { version: 'v9', sessions: [
     { id: 1, date: '2026-10-03', startTime: at(3, 18), endTime: at(3, 2), type: 'tournament', tournamentType: 'mystery', tournamentName: 'Mystery 400', location: 'Casino', buyIn: 400, startingChips: 40000,
+      breakSnapshots: [{ time: at(3, 20), stack: 52000, remainingPlayers: 610, totalEntries: 850, avgStack: 55000 }, { time: at(3, 22), stack: 30000 }],
       addOns: [{ amount: 400, time: at(3, 20), reason: 'Bad Beat' }], cashOut: 1500, bountyWinnings: 250, placement: 12, entrants: 900, tiltStart: 5, tiltEnd: 7, selfRating: ['played-well', 'itm'], tags: ['Cooler', 'Vegas trip'],
       hands: [{ id: 1790000000000, hand: 'AKs', position: 'BTN', action: 'All-In', result: 'Won', amount: 5, villainHand: 'QQ', notes: 'flip' }, { id: 1790000000001, hand: '72o', position: 'MP', action: 'Fold to Raise', result: null, amount: 0 }],
       seats: { 3: { name: 'Hoodie', type: 'lag', notes: '3-bets light', history: [{ name: 'Old Joe', type: 'nit' }] } } },
@@ -163,6 +173,7 @@ test('PocketTrack import', () => {
   const { sessions: [t, c], players } = fromPocketTrack(file);
   assert.equal(totals(t).profit, 950); assert.equal(hours(t), 8); assert.equal(t.tType, 'mystery'); assert.equal(t.finish, 12);
   assert.equal(t.moodStart, 'Focused'); assert.equal(t.moodEnd, 'Tilted'); assert.deepEqual(t.ratings, ['Played well', 'Cooler']); assert.match(t.notes, /Vegas trip/);
+  assert.deepEqual(t.stacks.map((x) => x.chips), [40000, 52000, 30000]); assert.equal(t.stacks[1].left, 610); assert.equal(t.stacks[1].avg, 55000);
   assert.equal(t.log[0].action, 'All-in'); assert.equal(t.log[1].action, 'Fold'); assert.equal(t.players.length, 2); assert.equal(t.players[0].type, 'LAG');
   assert.equal(totals(c).profit, -300); assert.deepEqual(players.map((p) => p.name), ['Maria']);
   assert.equal(playerBook([t], players).length, 3);
