@@ -77,12 +77,12 @@ function stack(sh, s) {
     content: h('div', { class: 'formgrid' },
       field(cash ? `Stack in ${data.settings.currency || 'money'}` : 'Chips', numInput(x.chips, (v) => { x.chips = v; show(); }, { class: 'bignum' })),
       field('Big blind', numInput(x.bb, (v) => { x.bb = v; show(); })),
-      cash ? null : field('Level', numInput(x.level, (v) => (x.level = v), { step: '1' })),
+      cash ? null : [field('Level', numInput(x.level, (v) => (x.level = v), { step: '1' })), field('Players left', numInput(x.left, (v) => (x.left = v), { step: '1' })), field('Average stack', numInput(x.avg, (v) => (x.avg = v)))],
       h('p', { class: 'bbshow mono wide' }, say()),
       sh.id ? timeField(x) : null),
     onSave: () => {
       if (n(x.chips) == null) return fail(sh, cash ? 'Enter your stack.' : 'Enter your chip count.');
-      upsert(s.stacks, sh, { chips: n(x.chips), bb: n(x.bb), level: n(x.level), ...keepTime(x) });
+      upsert(s.stacks, sh, { chips: n(x.chips), bb: n(x.bb), level: n(x.level), left: n(x.left), avg: n(x.avg), ...keepTime(x) });
       commit(s, sh.before, 'Stack saved');
     },
     onDelete: remover(s, 'stacks', sh, 'Stack'),

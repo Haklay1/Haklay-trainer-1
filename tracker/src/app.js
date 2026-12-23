@@ -1,13 +1,14 @@
 // Session Tracker screens: Live, Sessions, Stats, Bankroll, Review and Export. Data stays in this browser.
 import {
   newSession, normalize, totals, hours, uid, summarize, filterResults, groupBy, monthKey, levelKey, tagCounts, stackSeries, continuable, stageFor, cashNow,
-  limitAlert, onBreak, breakHours, sinceBreak, positions, nextPosition, played, handStats, bankrollCurve, cover, validBackup,
+  limitAlert, onBreak, breakHours, sinceBreak, positions, nextPosition, played, handStats, logOf, bankrollCurve, cover, validBackup,
   KIND_LABEL, RETURN_KINDS, PERIODS, T_TYPES, MOODS, PLAYER_TYPES, TABLE_SIZES, HAND_GRID,
 } from './model.js';
 import { pct, fixed, localDate, localTime, sessionsCsv, detailCsv, backupJson, summaryHtml, summaryText, countLabel } from './export.js';
 import { isPocketTrack, fromPocketTrack } from './import.js';
 import { lineChart, barPanel } from './charts.js';
 import { renderSheet } from './sheets.js';
+import { handSummary } from './hands.js';
 import {
   data, ui, app, save, cur, M, byId, eventOf, live, done, venues, book, sessionTitle, resultTitle, toInput, n, dur, dateLabel, tone, plural,
   h, opts, chips, field, group, numInput, textInput, tile, btn, link, openSheet, change, toast, hideToast, applyTheme,
@@ -188,8 +189,13 @@ function handsPane(s) {
       h('div', { class: 'rowhead' }, h('span', {}, h('small', {}, 'Last hand '), h('b', {}, [last.pos, last.hand, last.action].filter(Boolean).join(' '))),
         h('span', { class: 'controls' }, link('Edit', () => openSheet({ kind: 'log', sid: s.id, id: last.id, x: { ...last } })),
           link('Write a hand note', () => openSheet({ kind: 'hand', sid: s.id, x: { pos: last.pos, cards: last.hand || '', stackBB: '', text: '', result: '', tags: [], flag: true } })))),
-      played(last) ? chips(opts(['Won', 'Lost', 'Chopped']), last.result, (v) => { last.result = last.result === v ? null : v; save(); rerender(); }) : null) : null,
-    st.n ? h('div', { class: 'tiles' }, tile('Hands', String(st.n)), tile('VPIP', pct(st.vpip)), tile('PFR', pct(st.pfr)), hrs > 0.25 ? tile('Hands an hour', fixed(st.n / hrs, 0)) : null) : null,
+      last.action !== 'Fold' ? chips(opts(['Won', 'Lost', 'Chopped']), last.result, (v) => { last.result = last.result === v ? null : v; save(); rerender(); }) : null,
+      last.result ? h('div', { class: 'formgrid' },
+        s.type === 'cash' && last.result !== 'Chopped' ? field(last.result === 'Won' ? 'Won how much' : 'Lost how much', numInput(last.amount, (v) => { last.amount = n(v); save(); })) : null,
+        field('Villain showed', textInput(last.villain, (v) => { last.villain = v.trim(); save(); }, { placeholder: 'e.g. KQs', autocomplete: 'off' }))) : null) : null,
+    st.n ? h('div', { class: 'tiles' }, tile('Hands', String(st.n)), tile('VPIP', pct(st.vpip)), tile('PFR', pct(st.pfr)), tile('Won–lost', `${st.won}–${st.lost}`)) : null,
+    st.n ? btn(ui.liveSum ? 'Hide summary' : 'Positions and heat chart', () => { ui.liveSum = !ui.liveSum; rerender(); }, 'secondary') : null,
+    ui.liveSum ? handSummary(logOf([s]), { title: 'So far today', perHour: hrs > 0.25 ? st.n / hrs : null }) : null,
   ];
 }
 const sizeSelect = (s) => h('label', { class: 'inline' }, h('span', {}, 'Players'), h('select', { onchange: (e) => change(s, `Table set to ${e.target.value} players`, () => {
@@ -239,7 +245,7 @@ function eventRow(s, { kind, item: x, index }) {
     label = KIND_LABEL[x.kind] + (x.note ? `: ${x.note}` : ''); value = M(back ? +x.amount : -x.amount, { sign: true }); cls = back ? 'pos' : '';
   } else if (kind === 'stack') {
     const bb = +x.bb || +s.bb;
-    label = `Stack ${(+x.chips).toLocaleString()}${x.level ? ` · level ${x.level}` : ''}`; value = bb ? `${fixed(x.chips / bb, 0)} bb` : '';
+    label = `Stack ${(+x.chips).toLocaleString()}${x.level ? ` · level ${x.level}` : ''}${x.left ? ` · ${(+x.left).toLocaleString()} left` : ''}`; value = bb ? `${fixed(x.chips / bb, 0)} bb` : '';
   } else if (kind === 'hand') {
     label = [x.flag ? '⚑' : null, x.pos, x.cards, x.text].filter(Boolean).join(' · ') || 'Hand note'; value = x.result ? M(+x.result, { sign: true }) : ''; cls = tone(+x.result);
   } else if (kind === 'break') { label = 'Break'; value = x.end ? dur((Date.parse(x.end) - Date.parse(x.start)) / 3600000) : 'now';
@@ -284,8 +290,14 @@ function sessionRow(s) {
 function sessionDetail(s) {
   const t = totals(s), mtt = s.type === 'mtt';
   const r = mtt ? eventOf(s) : null;
-  const series = stackSeries(s).filter((p) => p.bb != null);
-  const st = handStats(s.log);
+  const stacks = stackSeries(s);
+  // In big blinds when they are known, otherwise in chips.
+  const inBB = stacks.filter((p) => p.bb != null).length > 1;
+  const series = inBB ? stacks.filter((p) => p.bb != null) : stacks;
+  const scope = r && r.sessions.length > 1 && r.sessions.some((q) => q !== s && q.log.length) ? (ui.scope === 'event' ? 'event' : 'day') : null;
+  const logged = scope === 'event' ? r.sessions : [s];
+  const counted = logged.filter((q) => q.log.length), hrs = counted.reduce((sum, q) => sum + hours(q), 0);
+  const hands = logOf(logged);
   const away = breakHours(s);
   const moods = [s.moodStart && `Started ${s.moodStart.toLowerCase()}`, s.moodEnd && `ended ${s.moodEnd.toLowerCase()}`].filter(Boolean).join(', ');
   const ended = { busted: 'Busted', bagged: `Bagged ${s.bagged?.toLocaleString()}`, cashed: 'In the money' }[s.outcome];
@@ -298,6 +310,7 @@ function sessionDetail(s) {
       tile(s.day ? 'This day' : 'Result', s.status === 'live' ? 'Still playing' : M(t.profit, { sign: true }), s.status === 'live' ? '' : tone(t.profit)),
       tile('Cost', M(t.cost)), t.ret ? tile('Returned', M(t.ret)) : null, ended ? tile('Ended', ended) : null,
       mtt && s.finish ? tile('Finish', `${s.finish}${s.field ? ` of ${s.field}` : ''}`) : null,
+      !mtt && hours(s) > 0 && s.status === 'done' ? tile('Per hour', M(t.profit / hours(s), { sign: true }), tone(t.profit)) : null,
       !mtt && s.bb && hours(s) > 0 && s.status === 'done' ? tile('Big blinds an hour', fixed(t.profit / s.bb / hours(s)), tone(t.profit)) : null,
       t.expenses ? tile('Expenses', M(t.expenses)) : null),
     moods || s.ratings.length ? h('div', { class: 'section' }, moods ? h('p', { class: 'lede' }, `${moods}.`) : null, h('div', { class: 'tagrow' }, s.ratings.map((q) => h('span', { class: 'tg' }, q)))) : null,
@@ -305,12 +318,12 @@ function sessionDetail(s) {
     r && r.sessions.length > 1 ? h('div', { class: 'panel' }, h('div', { class: 'rowhead' }, h('h3', {}, 'Whole tournament'), h('b', { class: `mono ${r.open ? '' : tone(r.profit)}` }, r.open ? `In for ${M(r.cost)}` : M(r.profit, { sign: true }))),
       h('p', { class: 'hint' }, `${plural(r.entries, 'entry', 'entries')} · ${M(r.cost)} in · ${M(r.ret)} back · ${dur(r.hours)} played`),
       h('div', { class: 'srows' }, r.sessions.map((q) => (q === s ? h('div', { class: 'srow here' }, h('span', { class: 'badge' }, 'This'), h('span', { class: 'st' }, h('b', {}, q.day || dateLabel(q.start))), h('span', { class: 'sv' }, M(totals(q).profit, { sign: true }))) : sessionRow(q))))) : null,
-    series.length > 1 ? h('div', { class: 'panel' }, h('h3', {}, 'Stack in big blinds'),
-      lineChart(series.map((p) => ({ y: p.bb, tip: `${localTime(new Date(p.t).toISOString())}: ${fixed(p.bb, 0)} bb${p.level ? `, level ${p.level}` : ''}` })), { fmt: (v) => `${Math.round(v)} bb`, zero: true })) : null,
-    st.n ? h('div', { class: 'panel' }, h('div', { class: 'rowhead' }, h('h3', {}, 'Hands logged'), h('span', { class: 'hint' }, 'Tap one to edit')),
-      h('div', { class: 'tiles' }, tile('Hands', String(st.n)), tile('VPIP', pct(st.vpip)), tile('PFR', pct(st.pfr)), tile('3-bet', pct(st.threeBet))),
-      h('div', { class: 'loglist' }, [...s.log].reverse().map((x) => h('button', { type: 'button', class: `lh${played(x) ? ' in' : ''}`, onclick: () => openSheet({ kind: 'log', sid: s.id, id: x.id, x: { ...x } }) },
-        [x.pos, x.hand, x.action, x.result].filter(Boolean).join(' '))))) : null,
+    series.length > 1 ? h('div', { class: 'panel' }, h('h3', {}, inBB ? 'Stack in big blinds' : mtt ? 'Stack in chips' : 'Stack'),
+      lineChart(series.map((p) => ({ y: inBB ? p.bb : p.chips, tip: [`${localTime(new Date(p.t).toISOString())}: ${inBB ? `${fixed(p.bb, 0)} bb` : p.chips.toLocaleString()}`, p.level && `level ${p.level}`,
+        p.avg && `average ${p.avg.toLocaleString()}`, p.left && `${p.left.toLocaleString()} left`].filter(Boolean).join(', ') })), { fmt: (v) => (inBB ? `${Math.round(v)} bb` : v >= 10000 ? `${fixed(v / 1000, 0)}k` : Math.round(v).toLocaleString()), zero: true })) : null,
+    scope ? chips([{ value: 'day', label: `Hands from ${s.day || 'this day'}` }, { value: 'event', label: 'Whole tournament' }], scope, (v) => { ui.scope = v; rerender(); }) : null,
+    handSummary(hands, { title: 'Hand summary', perHour: hrs > 0.25 ? hands.length / hrs : null, list: true })
+      || (scope ? h('p', { class: 'hint' }, 'No hands logged on this day.') : null),
     h('div', { class: 'panel' },
       h('div', { class: 'rowhead' }, h('h3', {}, 'Everything logged'),
         h('div', { class: 'controls' },
@@ -345,7 +358,6 @@ function statsView() {
     .map((m) => ({ ...m, label: new Date(`${m.key}-15T12:00`).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) }));
   const rows = (key, fallback) => groupBy(rs, key, fallback).sort((a, b) => b.count - a.count);
   const several = (list) => (list.length > 1 ? list : []);
-  const st = handStats(rs.flatMap((r) => r.sessions.flatMap((s) => s.log)));
   const named = (r) => `${M(r.profit, { sign: true })}`;
   return h('section', { class: 'view' }, head,
     h('div', { class: 'bighero' }, h('small', {}, 'Net result'), h('b', {}, M(all.profit, { sign: true })),
@@ -377,25 +389,8 @@ function statsView() {
     barPanel('By tournament type', several(rows((r) => r.type === 'mtt' && T_TYPES[r.tType]))),
     barPanel('By venue', several(rows((r) => r.venue, 'Not set'))),
     barPanel('By buy-in or stakes', several(groupBy(rs, levelKey).sort((a, b) => a.key.localeCompare(b.key, 'en', { numeric: true })))),
-    st.n ? handPanel(st) : null,
+    handSummary(logOf(rs.flatMap((r) => r.sessions)), { title: 'Hands you logged' }),
     all.count < 30 ? h('p', { class: 'hint' }, `Results swing a lot over ${plural(all.count, 'result')}. Large-field tournaments take hundreds of entries to settle.`) : null);
-}
-
-function handPanel(st) {
-  const share = ui.grid === 'played';
-  const max = Math.max(1, ...Object.values(st.classes).map((c) => c.n));
-  return h('div', { class: 'panel' }, h('h3', {}, 'Hands you logged'),
-    h('div', { class: 'tiles' }, tile('Hands', String(st.n)), tile('VPIP', pct(st.vpip)), tile('PFR', pct(st.pfr)), tile('3-bet', pct(st.threeBet)),
-      st.wonOf ? tile('Won when played', `${pct(st.won)} of ${st.wonOf}`) : null),
-    st.byPos.length ? h('table', { class: 'ptable' }, h('thead', {}, h('tr', {}, ['Position', 'Hands', 'VPIP', 'PFR'].map((t) => h('th', {}, t)))),
-      h('tbody', {}, st.byPos.map((p) => h('tr', {}, h('td', {}, p.pos), h('td', {}, p.n), h('td', {}, pct(p.vpip)), h('td', {}, pct(p.pfr)))))) : null,
-    Object.keys(st.classes).length ? [
-      chips([{ value: 'played', label: 'How often you play it' }, { value: 'dealt', label: 'Times dealt' }], ui.grid, (v) => { ui.grid = v; rerender(); }),
-      h('div', { class: 'hgrid heat' }, HAND_GRID.flat().map((c) => {
-        const x = st.classes[c], v = x ? (share ? x.played / x.n : x.n / max) : 0;
-        return h('div', { class: `hc${x ? ' seen' : ''}${v > 0.55 ? ' strong' : ''}`, style: `--v:${Math.round(v * 100)}%`, title: x ? `${c}: played ${x.played} of ${x.n}` : `${c}: not noted` }, c);
-      }))] : null,
-    h('p', { class: 'hint' }, `VPIP is how often you put money in by choice, PFR how often you raised or went all-in before the flop. Folds without cards noted count in both but not in the grid${st.n < 300 ? `. ${st.n} hands is a small sample` : ''}.`));
 }
 
 // ---------- Bankroll ----------
@@ -509,7 +504,7 @@ function exportView() {
       h('p', { class: 'hint' }, 'The backup file holds everything. Restore it here, for example on a new phone.'),
       h('div', { class: 'controls' }, btn('Save backup', () => saveFile(`poker-tracker-backup-${stamp()}.json`, 'application/json', backupJson(data)), 'secondary', { disabled: none && data.bankroll.start == null }), fileBtn('Restore backup'))),
     h('div', { class: 'panel' }, h('h3', {}, 'Bring in PocketTrack history'),
-      h('p', { class: 'hint' }, 'In PocketTrack, open History and tap Export Data. Then pick that file here. Your sessions, logged hands and players are added; nothing already here changes.'),
+      h('p', { class: 'hint' }, 'In PocketTrack, open History and tap Export Data. Then pick that file here. Your sessions, logged hands and players are added. Picking the same file again adds only what is missing.'),
       h('div', { class: 'controls' }, fileBtn('Choose PocketTrack file'))),
     h('div', { class: 'panel' }, h('h3', {}, 'Settings'),
       group('Appearance', chips([{ value: 'system', label: 'Same as phone' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }], data.settings.theme, (v) => set('theme', v))),
@@ -532,12 +527,18 @@ async function restore(e) {
     const added = got.sessions.filter((s) => !have.has(s.id));
     const known = new Set(data.players.map((p) => p.name.toLowerCase()));
     const people = got.players.filter((p) => !known.has(p.name.toLowerCase()));
+    // Version 0.2 left out the stacks PocketTrack saved at breaks; picking the file again fills them in.
+    let filled = 0;
+    if (pocket) for (const g of got.sessions) {
+      const mine = have.has(g.id) && byId(g.id);
+      if (mine && g.stacks.length > mine.stacks.length) { mine.stacks = g.stacks; mine.field ??= g.field; filled++; }
+    }
     data.sessions.push(...added); data.players.push(...people);
     if (!pocket && empty) { Object.assign(data.settings, obj.settings); applyTheme(); }
     if (!pocket && data.bankroll.start == null) Object.assign(data.bankroll, obj.bankroll);
     save();
     const hands = added.reduce((a, s) => a + s.log.length, 0), dup = got.sessions.length - added.length;
-    ui.msg = `Added ${plural(added.length, 'session')}${hands ? `, ${plural(hands, 'logged hand')}` : ''}${people.length ? `, ${plural(people.length, 'player')}` : ''}.${dup ? ` ${plural(dup, 'session')} already here.` : ''}${got.skipped ? ` ${plural(got.skipped, 'session')} had no usable date and ${got.skipped === 1 ? 'was' : 'were'} skipped.` : ''}`;
+    ui.msg = `Added ${plural(added.length, 'session')}${hands ? `, ${plural(hands, 'logged hand')}` : ''}${people.length ? `, ${plural(people.length, 'player')}` : ''}.${dup ? ` ${plural(dup, 'session')} already here.` : ''}${filled ? ` Added stack history to ${plural(filled, 'session')}.` : ''}${got.skipped ? ` ${plural(got.skipped, 'session')} had no usable date and ${got.skipped === 1 ? 'was' : 'were'} skipped.` : ''}`;
   } catch { ui.msg = 'That file is not a Session Tracker backup or a PocketTrack export.'; }
   render();
 }

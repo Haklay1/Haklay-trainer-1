@@ -1,6 +1,6 @@
 // Exports: raw data (CSV for spreadsheets, JSON for a full backup) and the executive summary
 // (a one-page report as a self-contained HTML file that prints to PDF). Pure string builders.
-import { totals, hours, breakHours, eventKey, summarize, groupBy, monthKey, tagCounts, handStats, KIND_LABEL, PERIODS, T_TYPES } from './model.js';
+import { totals, hours, breakHours, eventKey, summarize, groupBy, monthKey, tagCounts, handStats, logOf, KIND_LABEL, PERIODS, T_TYPES } from './model.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 export const localDate = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -98,7 +98,7 @@ export function summaryData(rs, filter) {
   const venues = groupBy(rs, (r) => r.venue, 'Not set').sort((a, b) => b.count - a.count);
   const types = groupBy(rs.filter((r) => r.type === 'mtt'), (r) => T_TYPES[r.tType]).sort((a, b) => b.count - a.count);
   const moods = groupBy(rs, (r) => r.mood).sort((a, b) => b.count - a.count);
-  const hands = handStats(sessions.flatMap((s) => s.log));
+  const hands = handStats(logOf(sessions));
   const tags = tagCounts(sessions).slice(0, 6);
   const flagged = sessions.reduce((a, s) => a + s.hands.filter((h) => h.flag && !h.reviewed).length, 0);
   const periodLabel = PERIODS.find((p) => p.value === filter.period)?.label || 'All time';
@@ -173,7 +173,8 @@ ${table('By month', d.months)}
 ${table('By venue', d.venues)}
 ${d.types.length > 1 ? table('By tournament type', d.types) : ''}
 ${d.moods.length > 1 ? table('By mood at the start', d.moods) : ''}
-${d.hands.n ? `<h2>Hands logged</h2><div class="tiles">${tile('Hands', d.hands.n)}${tile('VPIP', pct(d.hands.vpip))}${tile('PFR', pct(d.hands.pfr))}${tile('3-bet', pct(d.hands.threeBet))}</div>` : ''}
+${d.hands.n ? `<h2>Hands logged</h2><div class="tiles">${tile('Hands', d.hands.n)}${tile('VPIP', pct(d.hands.vpip))}${tile('PFR', pct(d.hands.pfr))}${tile('3-bet', pct(d.hands.threeBet))}${tile('Won–lost', `${d.hands.won}–${d.hands.lost}`)}</div>${d.hands.byPos.length ? `<table><thead><tr><th>Position</th><th>Hands</th><th>VPIP</th><th>PFR</th><th>Won–lost</th></tr></thead><tbody>${
+  d.hands.byPos.map((p) => `<tr><td>${esc(p.pos)}</td><td>${p.n}</td><td>${pct(p.vpip)}</td><td>${pct(p.pfr)}</td><td>${p.won}–${p.lost}</td></tr>`).join('')}</tbody></table>` : ''}` : ''}
 ${d.tags.length ? `<h2>Spots noted most</h2><ul>${d.tags.map((t) => `<li>${esc(t.tag)}: ${t.n} hand${t.n > 1 ? 's' : ''}${t.flagged ? `, ${t.flagged} flagged` : ''}</li>`).join('')}</ul>` : ''}
 ${d.flagged ? `<p>${d.flagged} hand${d.flagged > 1 ? 's are' : ' is'} still flagged for review.</p>` : ''}
 <footer>Made with Session Tracker on ${esc(localDate(new Date().toISOString()))}. Result means returns minus buy-ins, re-entries, rebuys, add-ons and top-ups; expenses are shown separately. A tournament counts once, with all its flights and days.</footer>

@@ -92,6 +92,7 @@ input.bignum { font: 700 22px var(--font-mono); }
 /* Tiles */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); gap: 8px; }
 .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; display: grid; min-width: 0; }
+.tiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .tiles.three .tile { padding: 7px 9px; } .tiles.three small { letter-spacing: 0.03em; }
 .panel .tile { background: var(--bg); border-color: transparent; }
 .tile small { font-size: 10.5px; }
 .tile b { font: 700 18px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -135,16 +136,32 @@ button.hc { cursor: pointer; }
 .hc.pair { background: color-mix(in srgb, var(--jam) 34%, var(--surface)); } .hc.suited { background: color-mix(in srgb, var(--live) 24%, var(--surface)); }
 .hc[aria-pressed="true"] { background: var(--ink); color: var(--bg); outline: 2px solid var(--accent); }
 .heat .hc { background: var(--fold); color: var(--muted); }
-.heat .hc.seen { background: color-mix(in srgb, var(--good) var(--v), var(--fold)); color: var(--ink); } .heat .hc.strong { color: var(--surface); }
 .acts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .acts .qa { padding: 12px 2px; }
 .act-call { background: color-mix(in srgb, var(--live) 20%, var(--surface)); } .act-raise { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); } .act-jam { background: color-mix(in srgb, var(--jam) 28%, var(--surface)); }
 .lasthand { background: var(--bg); border-radius: 12px; padding: 8px 12px; display: grid; gap: 6px; }
 .lasthand .controls { gap: 14px; }
-.loglist { display: flex; flex-wrap: wrap; gap: 5px; max-height: 220px; overflow: auto; }
-.lh { border: 0; border-radius: 7px; background: var(--fold); color: var(--muted); font: 600 12px var(--font-mono); padding: 6px 8px; cursor: pointer; } .lh.in { color: var(--ink); background: color-mix(in srgb, var(--live) 22%, var(--surface)); }
 .ptable { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .ptable th, .ptable td { text-align: right; padding: 5px 6px; border-bottom: 1px solid var(--line); } .ptable th:first-child, .ptable td:first-child { text-align: left; } .ptable th { font-size: 12px; color: var(--muted); }
+
+h4 { font: 700 14px var(--font-display); margin: 4px 0 0; }
+.heat .hc { aspect-ratio: 1 / 1.35; align-content: center; line-height: 1.1; padding: 0; min-width: 0; overflow: hidden; }
+.heat .hc small { font: 600 clamp(7px, 2vw, 11px) var(--font-body); letter-spacing: -0.04em; text-transform: none; color: inherit; min-height: 1.1em; }
+.heat .c-good, .heat .c-bad, .heat .c-even, .heat .c-count { color: var(--ink); }
+.heat .c-good { background: color-mix(in srgb, var(--good) var(--v), var(--surface)); } .heat .c-bad { background: color-mix(in srgb, var(--bad) var(--v), var(--surface)); }
+.heat .c-even { background: color-mix(in srgb, var(--jam) 40%, var(--surface)); } .heat .c-count { background: color-mix(in srgb, var(--neutral) var(--v), var(--surface)); }
+.heat .c-out { background: color-mix(in srgb, var(--neutral) 38%, var(--surface)); color: var(--ink); }
+.heat .strong { color: var(--surface); }
+.heat .hc[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 0; z-index: 1; }
+.picked { background: var(--bg); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; font-size: 14px; }
+.cnts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.cnt { display: grid; justify-items: center; border-radius: 10px; padding: 8px 2px; background: var(--fold); } .cnt b { font: 700 19px var(--font-mono); } .cnt small { color: inherit; text-transform: none; letter-spacing: 0; font-size: 12px; }
+.cnt.in { background: color-mix(in srgb, var(--neutral) 34%, var(--surface)); } .cnt.won { background: color-mix(in srgb, var(--good) 22%, var(--surface)); } .cnt.lost { background: color-mix(in srgb, var(--bad) 20%, var(--surface)); }
+@media (max-width: 380px) { .ptable { font-size: 13px; } .ptable th, .ptable td { padding: 5px 3px; } .ptable th { font-size: 11px; } header.top .tag { display: none; } .tile b { font-size: 16px; } }
+.hlines { display: grid; gap: 4px; } .hlines.scroll { max-height: 320px; overflow: auto; }
+.hline { display: grid; grid-template-columns: 2.9em 3.4em minmax(0, 1fr) auto; gap: 8px; align-items: baseline; text-align: left; border: 0; border-left: 3px solid var(--line); border-radius: 8px; background: var(--fold); color: var(--ink); font: 500 13.5px var(--font-body); padding: 8px 10px; cursor: pointer; }
+.hline b { font-family: var(--font-mono); } .hp { color: var(--muted); font-size: 12.5px; } .ha small { display: block; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12.5px; } .hr { font-weight: 700; white-space: nowrap; }
+.o-won { border-color: var(--good); background: color-mix(in srgb, var(--good) 12%, var(--surface)); } .o-lost { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 11%, var(--surface)); } .o-in { border-color: var(--neutral); } .o-fold { color: var(--muted); }
 
 /* Table map. Player types: --t is the type's color. */
 .t-maniac { --t: #d6453d; } .t-lag { --t: #e0962a; } .t-tag { --t: #3b7ddd; } .t-nit { --t: #1f8a7a; } .t-fish { --t: #a45bc4; } .t-none { --t: #8d9bb8; }
@@ -185,7 +202,7 @@ button.hc { cursor: pointer; }
 .ev-player .evl::before { border-radius: 50%; background: var(--neutral); }
 
 /* Sessions list */
-.section { display: grid; gap: 8px; }
+.section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .srows { display: grid; gap: 6px; }
 .srow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .srow:hover { border-color: var(--muted); }
@@ -243,7 +260,7 @@ pre.preview { white-space: pre-wrap; font: 13px/1.5 var(--font-body); background
 </style>
 
 <div class="app">
-  <header class="top"><h1>Session Tracker</h1><span class="tag">Poker results · v0.2</span></header>
+  <header class="top"><h1>Session Tracker</h1><span class="tag">Poker results · v0.3</span></header>
   <main id="main"></main>
 </div>
 <div id="sheet"></div>

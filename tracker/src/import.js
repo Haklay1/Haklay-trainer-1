@@ -32,6 +32,11 @@ function session(p, live) {
     if (!live) s.outcome = num(p.cashOut) > 0 ? 'cashed' : 'busted';
     if (num(p.startingChips) > 0) s.stacks.push({ id: uid(), at: start, chips: num(p.startingChips), bb: null, level: null });
   }
+  // Stacks noted at each break, with the field at that point.
+  for (const b of p.breakSnapshots || []) if (num(b.stack) > 0) {
+    s.stacks.push({ id: uid(), at: iso(b.time) || end || start, chips: num(b.stack), bb: null, level: null, left: num(b.remainingPlayers) || null, avg: num(b.avgStack) || null });
+  }
+  s.field ||= num(p.breakSnapshots?.map((b) => num(b.totalEntries)).filter(Boolean).at(-1)) || null;
   s.moodStart = MOODS[num(p.tiltStart) - 1] || ''; s.moodEnd = MOODS[num(p.tiltEnd) - 1] || '';
   const tags = p.tags || [];
   s.ratings = [...new Set([...[p.selfRating ?? []].flat().map((r) => RATING[r]), ...tags.map((t) => TAG[t])].filter(Boolean))];

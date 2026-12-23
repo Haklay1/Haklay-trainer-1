@@ -10,7 +10,7 @@
 //   bagged (chips), eventClosed (true when a bag will not be played on),
 //   moodStart, moodEnd (from MOODS), ratings: [from RATINGS],
 //   money: [{ id, kind, amount, at, note }],
-//   stacks: [{ id, at, chips, bb, level }],
+//   stacks: [{ id, at, chips, bb, level, left (players left), avg (average stack) }],
 //   hands: [{ id, at, pos, cards, stackBB, text, result, tags, flag, reviewed, lesson }]   notes on key hands,
 //   log: [{ id, at, pos, hand, action, result, amount, villain, note }]                   hand-by-hand log,
 //   players: [{ id, at, name, seat, type, styles, note }],
@@ -247,16 +247,22 @@ const VOLUNTARY = ['Limp', 'Call', 'Raise', '3-bet', 'All-in'];
 const RAISES = ['Raise', '3-bet', 'All-in'];
 export const played = (x) => VOLUNTARY.includes(x.action);
 const share = (list, f) => (list.length ? (100 * list.filter(f).length) / list.length : null);
+// The logs of several sessions as one list, each hand with its session and, in cash games, its signed result.
+export const logOf = (sessions) => sessions.flatMap((s) => (s.log || []).map((x) => ({ ...x, sid: s.id,
+  money: s.type === 'cash' && num(x.amount) > 0 && (x.result === 'Won' || x.result === 'Lost') ? (x.result === 'Lost' ? -1 : 1) * num(x.amount) : null })));
+// EP, MP and LP come from PocketTrack.
+const POS_ORDER = [...EARLY, 'EP', 'MP', 'LJ', 'HJ', 'LP', 'CO', 'BTN', 'SB', 'BB'];
 export function handStats(log) {
-  const known = log.filter(played).filter((x) => x.result);
-  const row = (list) => ({ n: list.length, vpip: share(list, played), pfr: share(list, (x) => RAISES.includes(x.action)) });
-  const order = positions(10);
-  const names = [...new Set(log.map((x) => x.pos).filter(Boolean))]
-    .sort((a, b) => ((order.indexOf(a) + 1) || 99) - ((order.indexOf(b) + 1) || 99));
-  const classes = {};
-  for (const x of log) if (x.hand) { const c = (classes[x.hand] ||= { n: 0, played: 0 }); c.n++; if (played(x)) c.played++; }
-  return { ...row(log), threeBet: share(log, (x) => x.action === '3-bet'), won: share(known, (x) => x.result === 'Won'), wonOf: known.length,
-    byPos: names.map((pos) => ({ pos, ...row(log.filter((x) => x.pos === pos)) })), classes };
+  const count = (list, f) => list.filter(f).length;
+  const row = (list) => ({ n: list.length, played: count(list, played), folded: count(list, (x) => x.action === 'Fold'),
+    vpip: share(list, played), pfr: share(list, (x) => RAISES.includes(x.action)),
+    won: count(list, (x) => x.result === 'Won'), lost: count(list, (x) => x.result === 'Lost'),
+    money: sum(list, (x) => num(x.money)), moneyOf: count(list, (x) => x.money != null) });
+  const split = (key) => { const map = {}; for (const x of log) if (x[key]) (map[x[key]] ||= []).push(x); return Object.entries(map).map(([k, list]) => [k, row(list)]); };
+  const calls = count(log, (x) => x.action === 'Call');
+  const at = (p) => (POS_ORDER.indexOf(p) + 1) || 99;
+  return { ...row(log), threeBet: share(log, (x) => x.action === '3-bet'), af: calls ? count(log, (x) => RAISES.includes(x.action)) / calls : null,
+    byPos: split('pos').map(([pos, r]) => ({ pos, ...r })).sort((x, y) => at(x.pos) - at(y.pos)), classes: Object.fromEntries(split('hand')) };
 }
 const RANKS = 'AKQJT98765432';
 // 13 by 13 grid: pairs on the diagonal, suited above it, offsuit below.
@@ -328,7 +334,7 @@ export function playerBook(sessions, imported = []) {
 export function stackSeries(s) {
   return (s.stacks || []).map((x) => {
     const bb = num(x.bb) || num(s.bb);
-    return { t: Date.parse(x.at), chips: num(x.chips), bb: bb > 0 ? num(x.chips) / bb : null, level: x.level };
+    return { t: Date.parse(x.at), chips: num(x.chips), bb: bb > 0 ? num(x.chips) / bb : null, level: x.level, left: x.left ?? null, avg: x.avg ?? null };
   }).sort((a, b) => a.t - b.t);
 }
 

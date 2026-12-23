@@ -16,7 +16,7 @@ export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)
 export const ui = {
   tab: 'live', open: null, sheet: null, confirm: null, msg: '', search: '', pane: {}, pick: {},
   filter: { type: 'all', period: 'all', venue: '', tType: 'all' },
-  exp: { type: 'all', period: 'all' }, grid: 'played', startAnother: false, start: null,
+  exp: { type: 'all', period: 'all' }, grid: 'played', cell: null, scope: 'day', liveSum: false, startAnother: false, start: null,
 };
 
 export const cur = () => data.settings.currency;
